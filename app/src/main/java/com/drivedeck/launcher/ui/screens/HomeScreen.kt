@@ -39,14 +39,20 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.OndemandVideo
 import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.WbCloudy
 import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Thunderstorm
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -96,6 +102,7 @@ fun HomeScreen(
     maxSpeedKmh: Float,
     mediaState: MediaUiState,
     isMuted: Boolean,
+    isRefreshingWeather: Boolean,
     installedApps: List<AppInfo>,
     ttsStatus: TtsStatus,
     isSpeaking: Boolean,
@@ -109,19 +116,23 @@ fun HomeScreen(
     onOpenSettings: (SettingsTab) -> Unit,
     onCloseSettings: () -> Unit,
     onSetShowEditStats: (Boolean) -> Unit,
-    onSaveVehicleStats: (String, Int, Int, String, String, String) -> Unit,
+    onSaveVehicleStats: (Long, Long, String, String) -> Unit,
+    onRefreshWeatherNow: () -> Unit,
     onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onTogglePin: (String) -> Unit,
     onRefreshApps: () -> Unit,
     onOpenNavigation: () -> Unit,
     onNavigateToDestination: (String) -> Unit,
+    onVoiceSearch: () -> Unit,
     onOpenVideos: () -> Unit,
     onOpenMusicApp: () -> Unit,
     onOpenPhone: () -> Unit,
     onOpenBluetooth: () -> Unit,
     onToggleLightMode: () -> Unit,
     onToggleMute: () -> Unit,
+    onVolumeDown: () -> Unit,
+    onVolumeUp: () -> Unit,
     onPlayVoicePack: () -> Unit,
     onPreviewBuiltInPack: (BuiltInVoicePack) -> Unit,
     onTestVoice: (String?) -> Unit,
@@ -142,7 +153,6 @@ fun HomeScreen(
     val colors = LocalDriveDeckColors.current
     val context = LocalContext.current
 
-    // Live Clock ticking every second
     var now by remember { mutableStateOf(Date()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -157,7 +167,6 @@ fun HomeScreen(
         SimpleDateFormat("EEE, d MMMM", Locale.getDefault()).format(now)
     }
 
-    // Smooth ambient animations across cockpit cards
     val ambient = rememberInfiniteTransition(label = "cockpitAmbient")
     val navArrowBreath by ambient.animateFloat(
         initialValue = 0.94f,
@@ -169,7 +178,34 @@ fun HomeScreen(
     val eq2 by ambient.animateFloat(0.45f, 0.95f, infiniteRepeatable(tween(340), RepeatMode.Reverse), label = "eq2")
     val eq3 by ambient.animateFloat(0.22f, 0.88f, infiniteRepeatable(tween(510), RepeatMode.Reverse), label = "eq3")
     val eq4 by ambient.animateFloat(0.38f, 1.0f, infiniteRepeatable(tween(390), RepeatMode.Reverse), label = "eq4")
-    val voicePulse by ambient.animateFloat(0.92f, 1.12f, infiniteRepeatable(tween(480), RepeatMode.Reverse), label = "vp")
+    val voicePulse by ambient.animateFloat(0.92f, 1.14f, infiniteRepeatable(tween(480), RepeatMode.Reverse), label = "vp")
+
+    // Dynamic AQI bar color
+    val aqiColor = when {
+        settings.aqiValue <= 50 -> Color(0xFF4ADE80)
+        settings.aqiValue <= 100 -> Color(0xFF9BE15D)
+        settings.aqiValue <= 150 -> Color(0xFFF59E0B)
+        else -> Color(0xFFEF4444)
+    }
+
+    // Dynamic Weather icon
+    val weatherIcon = when (settings.weatherCode) {
+        0 -> Icons.Outlined.WbSunny
+        in 51..67, in 80..82 -> Icons.Rounded.WaterDrop
+        in 95..99 -> Icons.Rounded.Thunderstorm
+        else -> Icons.Outlined.WbCloudy
+    }
+
+    // Real date-based Insurance & PUC countdowns
+    val insDays = remember(settings.insuranceExpiryMs) { LauncherSettings.daysRemaining(settings.insuranceExpiryMs) }
+    val pucDays = remember(settings.pucExpiryMs) { LauncherSettings.daysRemaining(settings.pucExpiryMs) }
+    val minReminderDays = minOf(insDays, pucDays)
+    val reminderColor = when {
+        minReminderDays <= 15 -> colors.danger
+        minReminderDays <= 30 -> colors.warning
+        else -> colors.textSecondary
+    }
+    val reminderText = "Ins: ${if (insDays < 0) "Exp" else "${insDays}d"}  •  PUC: ${if (pucDays < 0) "Exp" else "${pucDays}d"}"
 
     val customWallpaperBitmap: ImageBitmap? = remember(settings.customWallpaperUri, settings.wallpaperPreset) {
         if (settings.wallpaperPreset == WallpaperPreset.CUSTOM && !settings.customWallpaperUri.isNullOrBlank()) {
@@ -180,6 +216,8 @@ fun HomeScreen(
             }.getOrNull()
         } else null
     }
+
+    val dimAlpha = settings.effectiveDimAlpha()
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Obsidian Luxury Background
@@ -221,29 +259,23 @@ fun HomeScreen(
                 .padding(horizontal = 14.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // ================= LEFT COLUMN: ANIMATED SWIFT DZIRE + SPINNING WHEELS + LIVE GPS =================
+            // ================= LEFT COLUMN: SWIFT DZIRE + SPINNING WHEELS + LIVE GPS =================
             CarGaugeHeroCard(
                 settings = settings,
                 gpsState = gpsState,
                 tripMeters = tripMeters,
                 maxSpeedKmh = maxSpeedKmh,
-                isSpeaking = isSpeaking,
                 onRequestLocation = onRequestLocation,
                 onResetTrip = onResetTrip,
-                onPlayVoicePack = onPlayVoicePack,
-                modifier = Modifier
-                    .weight(0.365f)
-                    .fillMaxHeight()
+                modifier = Modifier.weight(0.365f).fillMaxHeight()
             )
 
-            // ================= CENTER COLUMN: MAP / AQI+WEATHER / LIVE CLOCK+VOICE / INSURANCE =================
+            // ================= CENTER COLUMN =================
             Column(
-                modifier = Modifier
-                    .weight(0.33f)
-                    .fillMaxHeight(),
+                modifier = Modifier.weight(0.33f).fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 1) Map Card with pulsing Champagne Gold arrow & Work | Home split bar
+                // 1) Map Card with Voice Search Mic + Pulsing Gold Arrow + Work | Home
                 Column(
                     modifier = Modifier
                         .weight(1.45f)
@@ -262,64 +294,66 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(verticalArrangement = Arrangement.Center) {
-                            Text(
-                                text = "Map",
-                                color = colors.textPrimary,
-                                fontSize = 36.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.5).sp
-                            )
-                            Text(
-                                text = "Open Google Maps",
-                                color = colors.textSecondary,
-                                fontSize = 13.sp
-                            )
+                            Text("Map", color = colors.textPrimary, fontSize = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+                            Text("Open Google Maps", color = colors.textSecondary, fontSize = 13.sp)
                         }
 
-                        Canvas(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .graphicsLayer {
-                                    scaleX = navArrowBreath
-                                    scaleY = navArrowBreath
-                                }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            val w = size.width
-                            val h = size.height
-                            val path = Path().apply {
-                                moveTo(w * 0.50f, h * 0.08f)
-                                lineTo(w * 0.90f, h * 0.88f)
-                                lineTo(w * 0.50f, h * 0.72f)
-                                lineTo(w * 0.10f, h * 0.88f)
-                                close()
+                            // One-tap Hands-Free Voice Mic button
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.accent.copy(alpha = 0.14f))
+                                    .border(1.dp, colors.accent.copy(alpha = 0.35f), CircleShape)
+                                    .clickable(onClick = onVoiceSearch),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Mic,
+                                    contentDescription = "Voice search",
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(21.dp)
+                                )
                             }
-                            drawPath(path = path, color = colors.accent)
+
+                            Canvas(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .graphicsLayer {
+                                        scaleX = navArrowBreath
+                                        scaleY = navArrowBreath
+                                    }
+                            ) {
+                                val w = size.width
+                                val h = size.height
+                                val path = Path().apply {
+                                    moveTo(w * 0.50f, h * 0.08f)
+                                    lineTo(w * 0.90f, h * 0.88f)
+                                    lineTo(w * 0.50f, h * 0.72f)
+                                    lineTo(w * 0.10f, h * 0.88f)
+                                    close()
+                                }
+                                drawPath(path = path, color = colors.accent)
+                            }
                         }
                     }
 
                     HorizontalDivider(color = colors.divider, thickness = 1.dp)
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable { onNavigateToDestination(settings.workDestination) },
+                            modifier = Modifier.weight(1f).fillMaxHeight().clickable { onNavigateToDestination(settings.workDestination) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text("Work", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                         }
                         VerticalDivider(color = colors.divider, thickness = 1.dp, modifier = Modifier.fillMaxHeight())
                         Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable { onNavigateToDestination(settings.homeDestination) },
+                            modifier = Modifier.weight(1f).fillMaxHeight().clickable { onNavigateToDestination(settings.homeDestination) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text("Home", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
@@ -327,7 +361,7 @@ fun HomeScreen(
                     }
                 }
 
-                // 2) AQI + Weather Split Card
+                // 2) LIVE AQI + Weather Split Card (Auto-fetched via Open-Meteo, tap to refresh!)
                 Row(
                     modifier = Modifier
                         .weight(0.72f)
@@ -335,50 +369,52 @@ fun HomeScreen(
                         .clip(RoundedCornerShape(18.dp))
                         .background(colors.cardBg)
                         .border(1.dp, colors.cardBorder, RoundedCornerShape(18.dp))
-                        .clickable { onSetShowEditStats(true) },
+                        .clickable(onClick = onRefreshWeatherNow),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(modifier = Modifier.weight(1f).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
                                 .width(6.dp)
                                 .fillMaxHeight()
                                 .padding(vertical = 8.dp)
                                 .clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp))
-                                .background(colors.aqiGreen)
+                                .background(aqiColor)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(verticalArrangement = Arrangement.Center) {
                             Text(settings.aqiValue.toString(), color = colors.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp)
-                            Text(settings.aqiLabel, color = colors.textSecondary, fontSize = 11.sp, maxLines = 1)
+                            Text(
+                                text = if (isRefreshingWeather) "Updating..." else settings.aqiLabel,
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
                         }
                     }
 
                     VerticalDivider(color = colors.divider, thickness = 1.dp, modifier = Modifier.fillMaxHeight())
 
                     Row(
-                        modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 12.dp),
+                        modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.WbSunny,
-                            contentDescription = "Weather",
-                            tint = colors.accent,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Icon(weatherIcon, contentDescription = "Weather", tint = colors.accent, modifier = Modifier.size(24.dp))
+                        Spacer(modifier = Modifier.width(9.dp))
                         Column(verticalArrangement = Arrangement.Center) {
                             Text("${settings.weatherTempC}°", color = colors.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp)
-                            Text(settings.weatherCondition, color = colors.textSecondary, fontSize = 11.sp, maxLines = 1)
+                            Text(
+                                text = if (settings.weatherIsLive) "${settings.weatherCondition} • Live" else settings.weatherCondition,
+                                color = colors.textSecondary,
+                                fontSize = 10.sp,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
 
-                // 3) Live Clock, Date & Welcome Voice Replay Card (replaces Log fuel!)
+                // 3) Live Clock, Date & SINGLE Welcome Voice Replay Button
                 Row(
                     modifier = Modifier
                         .weight(0.76f)
@@ -392,13 +428,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(verticalArrangement = Arrangement.Center) {
-                        Text(
-                            text = timeText,
-                            color = colors.textPrimary,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
+                        Text(timeText, color = colors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Text(
                             text = if (isSpeaking) "Playing welcome voice..." else dateText,
                             color = if (isSpeaking) colors.accent else colors.textSecondary,
@@ -427,27 +457,42 @@ fun HomeScreen(
                     }
                 }
 
-                // 4) Insurance Card (kept, tap to edit)
-                InfoActionCard(
-                    title = "Insurance",
-                    subtitle = settings.insuranceLabel,
-                    subtitleColor = colors.warning,
-                    icon = Icons.Outlined.Description,
-                    onClick = { onSetShowEditStats(true) },
+                // 4) Real Date-Based Insurance + PUC Countdown Reminder Card
+                Row(
                     modifier = Modifier
                         .weight(0.76f)
                         .fillMaxWidth()
-                )
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.cardBg)
+                        .border(
+                            width = if (minReminderDays <= 15) 1.2.dp else 1.dp,
+                            color = if (minReminderDays <= 15) colors.danger.copy(alpha = 0.65f) else colors.cardBorder,
+                            shape = RoundedCornerShape(18.dp)
+                        )
+                        .clickable { onSetShowEditStats(true) }
+                        .padding(horizontal = 18.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                        Text("Insurance & PUC", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text(reminderText, color = reminderColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                    Icon(
+                        imageVector = Icons.Outlined.Description,
+                        contentDescription = "Reminders",
+                        tint = if (minReminderDays <= 15) colors.danger else colors.accent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
             }
 
-            // ================= RIGHT COLUMN: MUSIC (+ EQUALIZER) / MUTE / 6-TILE GRID =================
+            // ================= RIGHT COLUMN: MUSIC / - MUTE + / 6-TILE GRID =================
             Column(
-                modifier = Modifier
-                    .weight(0.305f)
-                    .fillMaxHeight(),
+                modifier = Modifier.weight(0.305f).fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 1) Music Player Card with animated equalizer bars when playing!
+                // 1) Music Player Card (+ animated equalizer bars)
                 Column(
                     modifier = Modifier
                         .weight(1.38f)
@@ -490,8 +535,6 @@ fun HomeScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-
-                        // Subtle animated equalizer bars when media is playing
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                             verticalAlignment = Alignment.Bottom,
@@ -511,9 +554,7 @@ fun HomeScreen(
                     }
 
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -521,36 +562,24 @@ fun HomeScreen(
                             imageVector = Icons.Rounded.SkipPrevious,
                             contentDescription = "Previous",
                             tint = colors.accent,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable(onClick = onMediaPrev)
-                                .padding(2.dp)
+                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onMediaPrev).padding(2.dp)
                         )
                         Icon(
                             imageVector = if (mediaState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (mediaState.isPlaying) "Pause" else "Play",
                             tint = colors.accent,
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable(onClick = onMediaPlayPause)
-                                .padding(2.dp)
+                            modifier = Modifier.size(54.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onMediaPlayPause).padding(2.dp)
                         )
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = "Next",
                             tint = colors.accent,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable(onClick = onMediaNext)
-                                .padding(2.dp)
+                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onMediaNext).padding(2.dp)
                         )
                     }
                 }
 
-                // 2) Mute Toggle Strip
+                // 2) Smart - | Mute | + Volume Control Strip!
                 Row(
                     modifier = Modifier
                         .weight(0.68f)
@@ -561,27 +590,45 @@ fun HomeScreen(
                             width = 1.dp,
                             color = if (isMuted) colors.rubyGauge.copy(alpha = 0.65f) else colors.cardBorder,
                             shape = RoundedCornerShape(18.dp)
-                        )
-                        .clickable(onClick = onToggleMute),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                        contentDescription = "Mute toggle",
-                        tint = if (isMuted) colors.rubyGauge else colors.textPrimary,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = if (isMuted) "Muted" else "Mute",
-                        color = colors.textPrimary,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Box(
+                        modifier = Modifier.weight(0.28f).fillMaxHeight().clickable(onClick = onVolumeDown),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Remove, contentDescription = "Volume down", tint = colors.accent, modifier = Modifier.size(26.dp))
+                    }
+                    VerticalDivider(color = colors.divider, thickness = 1.dp, modifier = Modifier.fillMaxHeight(0.65f))
+                    Row(
+                        modifier = Modifier.weight(0.44f).fillMaxHeight().clickable(onClick = onToggleMute),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = "Mute toggle",
+                            tint = if (isMuted) colors.rubyGauge else colors.textPrimary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isMuted) "Muted" else "Mute",
+                            color = colors.textPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    VerticalDivider(color = colors.divider, thickness = 1.dp, modifier = Modifier.fillMaxHeight(0.65f))
+                    Box(
+                        modifier = Modifier.weight(0.28f).fillMaxHeight().clickable(onClick = onVolumeUp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Volume up", tint = colors.accent, modifier = Modifier.size(26.dp))
+                    }
                 }
 
-                // 3) 6-Tile Quick Grid (Videos | Music | Phone / Bluetooth | Light | All apps)
+                // 3) 6-Tile Quick Grid
                 Column(
                     modifier = Modifier
                         .weight(1.62f)
@@ -609,7 +656,7 @@ fun HomeScreen(
                         QuickTile(Icons.Rounded.Bluetooth, "Bluetooth", onOpenBluetooth, Modifier.weight(1f))
                         QuickTile(
                             Icons.Outlined.LightMode,
-                            if (colors.isDark) "Light" else "Night",
+                            if (colors.isDark) (if (dimAlpha > 0.1f) "Dimmed" else "Light") else "Night",
                             onToggleLightMode,
                             Modifier.weight(1f)
                         )
@@ -619,11 +666,21 @@ fun HomeScreen(
             }
         }
 
-        // Edit Dashboard Info Dialog (Insurance / AQI / Weather / Work / Home)
+        // Non-blocking Night Dimmer Overlay for comfortable highway night driving!
+        if (dimAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF060403).copy(alpha = dimAlpha))
+            )
+        }
+
+        // Edit Reminders & Destinations Dialog
         if (showEditStats) {
             EditVehicleStatsDialog(
                 settings = settings,
                 onSave = onSaveVehicleStats,
+                onRefreshWeatherNow = onRefreshWeatherNow,
                 onDismiss = { onSetShowEditStats(false) }
             )
         }
@@ -671,34 +728,6 @@ fun HomeScreen(
                 onDismiss = onCloseSettings
             )
         }
-    }
-}
-
-@Composable
-private fun InfoActionCard(
-    title: String,
-    subtitle: String,
-    subtitleColor: Color,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = LocalDriveDeckColors.current
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(colors.cardBg)
-            .border(1.dp, colors.cardBorder, RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Text(title, color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            Text(subtitle, color = subtitleColor, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Icon(icon, contentDescription = title, tint = colors.accent, modifier = Modifier.size(28.dp))
     }
 }
 

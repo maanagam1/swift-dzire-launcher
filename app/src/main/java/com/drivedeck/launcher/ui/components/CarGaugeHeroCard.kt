@@ -30,11 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -42,7 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -54,6 +50,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -65,9 +63,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drivedeck.launcher.R
+import com.drivedeck.launcher.data.CarColorPreset
 import com.drivedeck.launcher.data.LauncherSettings
 import com.drivedeck.launcher.service.GpsState
 import com.drivedeck.launcher.ui.theme.LocalDriveDeckColors
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -79,37 +79,42 @@ fun CarGaugeHeroCard(
     gpsState: GpsState,
     tripMeters: Float,
     maxSpeedKmh: Float,
-    isSpeaking: Boolean,
     onRequestLocation: () -> Unit,
     onResetTrip: () -> Unit,
-    onPlayVoicePack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalDriveDeckColors.current
-    var demoDriveActive by remember { mutableStateOf(false) }
+    val demoActive = settings.demoDriveActive
     var demoSpeedKmh by remember { mutableFloatStateOf(0f) }
 
-    // Smooth demo drive simulation so user can test spinning wheels, road lines & gauge while parked!
-    LaunchedEffect(demoDriveActive) {
-        if (!demoDriveActive) {
+    // Live Drive Session Timer (elapsed minutes)
+    var driveSeconds by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000L)
+            driveSeconds += 1L
+        }
+    }
+
+    // Demo Drive animation loop (toggled inside Settings -> Speed & Dash!)
+    LaunchedEffect(demoActive) {
+        if (!demoActive) {
             demoSpeedKmh = 0f
             return@LaunchedEffect
         }
         var t = 0f
         var lastNs = withFrameNanos { it }
-        while (demoDriveActive) {
+        while (demoActive) {
             val nowNs = withFrameNanos { it }
             val dt = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
             lastNs = nowNs
             t += dt
-            // Smooth acceleration cruise curve: 0 -> 88 -> 55 -> 112 -> 0 km/h loop
             val wave = (sin(t * 0.65f - PI.toFloat() / 2f) + 1f) * 0.5f
             demoSpeedKmh = (wave * 116f).coerceIn(0f, 120f)
         }
     }
 
-    val realSpeedKmh = gpsState.speedKmh
-    val effectiveSpeedKmh = if (demoDriveActive) demoSpeedKmh else realSpeedKmh
+    val effectiveSpeedKmh = if (demoActive) demoSpeedKmh else gpsState.speedKmh
     val speedDisplay = (effectiveSpeedKmh * (if (settings.speedUnit.label == "km/h") 1f else 0.621371f)).roundToInt()
     val maxScale = if (settings.speedUnit.label == "km/h") 180f else 120f
     val overspeed = settings.overspeedThreshold > 0 && speedDisplay >= settings.overspeedThreshold
@@ -120,7 +125,7 @@ fun CarGaugeHeroCard(
         label = "dottedGauge"
     )
 
-    // Continuous 60fps wheel rotation & scrolling road offset driven by actual car speed!
+    // Continuous 60fps wheel rotation & scrolling road offset driven by car speed
     var wheelAngleDeg by remember { mutableFloatStateOf(0f) }
     var roadOffset by remember { mutableFloatStateOf(0f) }
     var chassisBouncePhase by remember { mutableFloatStateOf(0f) }
@@ -131,9 +136,8 @@ fun CarGaugeHeroCard(
             val nowNs = withFrameNanos { it }
             val dt = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
             lastNs = nowNs
-            val spd = if (demoDriveActive) demoSpeedKmh else gpsState.speedKmh
+            val spd = if (demoActive) demoSpeedKmh else gpsState.speedKmh
             if (spd > 0.8f) {
-                // Car faces LEFT, so forward motion rotates wheels counter-clockwise (negative degrees)
                 val degPerSec = (spd * 12.5f).coerceAtMost(1300f)
                 wheelAngleDeg = (wheelAngleDeg - degPerSec * dt) % 360f
                 roadOffset = (roadOffset + spd * 0.048f * dt) % 1f
@@ -145,14 +149,7 @@ fun CarGaugeHeroCard(
     val isMoving = effectiveSpeedKmh > 1.2f
     val chassisBounceDp = if (isMoving) (sin(chassisBouncePhase) * (effectiveSpeedKmh / 90f).coerceIn(0.2f, 1.0f) * 1.4f) else 0f
 
-    // Subtle idle breathing pulse + speaking waveform pulse + overspeed warning pulse
     val infiniteTransition = rememberInfiniteTransition(label = "carEffects")
-    val voicePulse by infiniteTransition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.22f,
-        animationSpec = infiniteRepeatable(tween(520, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "voicePulse"
-    )
     val headlightPulse by infiniteTransition.animateFloat(
         initialValue = 0.24f,
         targetValue = 0.42f,
@@ -167,13 +164,22 @@ fun CarGaugeHeroCard(
     )
 
     val tripLabel = if (settings.speedUnit.label == "km/h") {
-        String.format("%.1f km", tripMeters / 1000f)
+        String.format("%.1f", tripMeters / 1000f)
     } else {
-        String.format("%.1f mi", tripMeters / 1609.34f)
+        String.format("%.1f", tripMeters / 1609.34f)
     }
-    val maxDisplay = ((if (demoDriveActive) maxOf(maxSpeedKmh, demoSpeedKmh) else maxSpeedKmh) *
+    val tripUnit = if (settings.speedUnit.label == "km/h") "trip km" else "trip mi"
+
+    val driveTimeLabel = remember(driveSeconds) {
+        val h = driveSeconds / 3600
+        val m = (driveSeconds % 3600) / 60
+        if (h > 0) "${h}h ${m}m" else "${m}m"
+    }
+
+    val maxDisplay = ((if (demoActive) maxOf(maxSpeedKmh, demoSpeedKmh) else maxSpeedKmh) *
         (if (settings.speedUnit.label == "km/h") 1f else 0.621371f)).roundToInt()
 
+    val carColorFilter = remember(settings.carColor) { carBodyColorFilter(settings.carColor) }
     val density = LocalDensity.current
 
     Column(
@@ -189,76 +195,57 @@ fun CarGaugeHeroCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Top strip: brand + Test Drive animation toggle + Voice replay pulse button
+        // Ultra-clean top strip: brand name + minimal live GPS status dot (NO Demo pill, NO duplicate voice icon!)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Text(
+                text = settings.carBrand.uppercase(),
+                color = colors.textMuted,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.6.sp
+            )
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable { if (!gpsState.permissionGranted) onRequestLocation() }
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
             ) {
-                Text(
-                    text = settings.carBrand.uppercase(),
-                    color = colors.textMuted,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
-                )
                 Box(
                     modifier = Modifier
+                        .size(7.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(if (demoDriveActive) colors.rubyGauge.copy(alpha = 0.25f) else colors.trackBg.copy(alpha = 0.5f))
-                        .border(
-                            width = 1.dp,
-                            color = if (demoDriveActive) colors.rubyGauge.copy(alpha = 0.7f) else Color.Transparent,
-                            shape = RoundedCornerShape(50)
+                        .background(
+                            when {
+                                demoActive -> colors.rubyGauge
+                                !gpsState.permissionGranted -> colors.danger
+                                gpsState.hasFix -> colors.success
+                                else -> colors.warning
+                            }
                         )
-                        .clickable { demoDriveActive = !demoDriveActive }
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = if (demoDriveActive) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                            contentDescription = "Test drive animation",
-                            tint = if (demoDriveActive) colors.rubyGauge else colors.accent,
-                            modifier = Modifier.size(11.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = if (demoDriveActive) "Stop" else "Demo",
-                            color = if (demoDriveActive) colors.rubyGauge else colors.textSecondary,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .graphicsLayer {
-                        val s = if (isSpeaking) voicePulse else 1f
-                        scaleX = s
-                        scaleY = s
-                    }
-                    .clip(RoundedCornerShape(50))
-                    .background(if (isSpeaking) colors.accent.copy(alpha = 0.28f) else colors.trackBg.copy(alpha = 0.55f))
-                    .clickable(onClick = onPlayVoicePack)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (isSpeaking) Icons.Rounded.GraphicEq else Icons.Rounded.RecordVoiceOver,
-                    contentDescription = "Play welcome voice",
-                    tint = colors.accent,
-                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = when {
+                        demoActive -> "DEMO"
+                        !gpsState.permissionGranted -> "ENABLE GPS"
+                        gpsState.hasFix -> "GPS"
+                        else -> "WAIT"
+                    },
+                    color = colors.textMuted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
                 )
             }
         }
 
-        // Dotted concentric arc gauge + animated Swift Dzire with SPINNING ALLOY WHEELS & MOVING ROAD!
+        // Dotted concentric arc gauge + animated Swift Dzire with SPINNING WHEELS
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -272,7 +259,6 @@ fun CarGaugeHeroCard(
                     .aspectRatio(1.12f, matchHeightConstraintsFirst = true),
                 contentAlignment = Alignment.Center
             ) {
-                // Ruby-red 5-ring dotted gauge arc
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val center = Offset(size.width / 2f, size.height * 0.60f)
                     val outerRadius = size.minDimension * 0.49f
@@ -313,7 +299,7 @@ fun CarGaugeHeroCard(
                     }
                 }
 
-                // Car Stage (Body + Headlight Cone + Spinning Front/Rear Alloy Wheels + Moving Road Lines)
+                // Car Stage (Headlight + Road + Body + Rotating Wheels)
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth(0.79f)
@@ -326,7 +312,6 @@ fun CarGaugeHeroCard(
                     val carHeightPx = with(density) { carHeight.toPx() }
                     val bouncePx = with(density) { chassisBounceDp.dp.toPx() }
 
-                    // Animated moving road streaks directly under tires
                     Canvas(
                         modifier = Modifier
                             .width(carWidth * 1.12f)
@@ -335,14 +320,12 @@ fun CarGaugeHeroCard(
                         val roadY = size.height - 6.dp.toPx()
                         val dashCount = 6
                         val span = size.width / dashCount
-                        // Base subtle road line
                         drawLine(
                             color = colors.accent.copy(alpha = if (isMoving) 0.30f else 0.14f),
                             start = Offset(0f, roadY),
                             end = Offset(size.width, roadY),
                             strokeWidth = 2f
                         )
-                        // Scrolling road dashes (move LEFT -> RIGHT as car drives LEFT)
                         for (i in -1..dashCount) {
                             val startX = ((i + roadOffset) * span)
                             val dashW = span * (if (isMoving) 0.50f else 0.28f)
@@ -354,11 +337,9 @@ fun CarGaugeHeroCard(
                             )
                         }
 
-                        // Subtle aerodynamic speed lines behind car when driving fast (> 40 km/h)
                         if (effectiveSpeedKmh > 40f) {
                             val streakAlpha = ((effectiveSpeedKmh - 40f) / 80f).coerceIn(0.1f, 0.55f)
-                            val lines = listOf(0.24f, 0.44f, 0.62f)
-                            lines.forEachIndexed { idx, yFrac ->
+                            listOf(0.24f, 0.44f, 0.62f).forEachIndexed { idx, yFrac ->
                                 val offset = ((roadOffset + idx * 0.33f) % 1f)
                                 val sx = size.width * (0.45f + offset * 0.55f)
                                 val len = size.width * (0.08f + idx * 0.03f)
@@ -371,7 +352,6 @@ fun CarGaugeHeroCard(
                             }
                         }
 
-                        // Warm headlight glow cone in Night Mode (facing LEFT!)
                         if (colors.isDark) {
                             val beamAlpha = if (isMoving) headlightPulse + 0.14f else headlightPulse * 0.6f
                             val beamPath = Path().apply {
@@ -384,10 +364,7 @@ fun CarGaugeHeroCard(
                             drawPath(
                                 path = beamPath,
                                 brush = Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        colors.accent.copy(alpha = beamAlpha)
-                                    ),
+                                    colors = listOf(Color.Transparent, colors.accent.copy(alpha = beamAlpha)),
                                     startX = -size.width * 0.22f,
                                     endX = size.width * 0.09f
                                 )
@@ -395,22 +372,20 @@ fun CarGaugeHeroCard(
                         }
                     }
 
-                    // Swift Dzire Body + Perfectly Aligned Spinning Alloy Wheels!
                     Box(
                         modifier = Modifier
                             .width(carWidth)
                             .height(carHeight)
                             .graphicsLayer { translationY = bouncePx }
                     ) {
-                        // Main car chassis PNG
                         Image(
                             painter = painterResource(id = R.drawable.swift_dzire_car),
                             contentDescription = "Swift Dzire",
+                            colorFilter = carColorFilter,
                             contentScale = ContentScale.FillBounds,
                             modifier = Modifier.fillMaxSize()
                         )
 
-                        // Exact measured alloy wheel centers & radii from wheel_debug2.png
                         val frontRimPx = carWidthPx * 0.0556f
                         val rearRimPx = carWidthPx * 0.0552f
                         val frontCx = carWidthPx * 0.1949f
@@ -418,33 +393,25 @@ fun CarGaugeHeroCard(
                         val rearCx = carWidthPx * 0.8080f
                         val rearCy = carHeightPx * 0.7749f
 
-                        // Front Spinning Alloy Wheel
                         Image(
                             painter = painterResource(id = R.drawable.wheel_front),
                             contentDescription = null,
                             contentScale = ContentScale.FillBounds,
                             modifier = Modifier
                                 .offset {
-                                    IntOffset(
-                                        x = (frontCx - frontRimPx).roundToInt(),
-                                        y = (frontCy - frontRimPx).roundToInt()
-                                    )
+                                    IntOffset((frontCx - frontRimPx).roundToInt(), (frontCy - frontRimPx).roundToInt())
                                 }
                                 .size(with(density) { (frontRimPx * 2f).toDp() })
                                 .graphicsLayer { rotationZ = wheelAngleDeg }
                         )
 
-                        // Rear Spinning Alloy Wheel
                         Image(
                             painter = painterResource(id = R.drawable.wheel_rear),
                             contentDescription = null,
                             contentScale = ContentScale.FillBounds,
                             modifier = Modifier
                                 .offset {
-                                    IntOffset(
-                                        x = (rearCx - rearRimPx).roundToInt(),
-                                        y = (rearCy - rearRimPx).roundToInt()
-                                    )
+                                    IntOffset((rearCx - rearRimPx).roundToInt(), (rearCy - rearRimPx).roundToInt())
                                 }
                                 .size(with(density) { (rearRimPx * 2f).toDp() })
                                 .graphicsLayer { rotationZ = wheelAngleDeg }
@@ -452,16 +419,14 @@ fun CarGaugeHeroCard(
                     }
                 }
 
-                // 0 and Max Speed labels at tips of dotted arc
                 Row(
                     modifier = Modifier
                         .fillMaxWidth(0.84f)
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 0.dp),
+                        .align(Alignment.BottomCenter),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(text = "0", color = colors.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                    Text(text = maxScale.roundToInt().toString(), color = colors.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    Text("0", color = colors.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    Text(maxScale.roundToInt().toString(), color = colors.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -469,9 +434,7 @@ fun CarGaugeHeroCard(
         // Bold Live Speed Readout
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 2.dp)
+            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
         ) {
             Text(
                 text = "$speedDisplay ${settings.speedUnit.label}",
@@ -483,14 +446,14 @@ fun CarGaugeHeroCard(
             )
             Text(
                 text = when {
-                    overspeed -> "Overspeed alert!"
-                    demoDriveActive -> "Demo drive active • wheels spinning"
-                    !gpsState.permissionGranted -> "Tap car for GPS speed permission"
+                    overspeed -> "Overspeed warning!"
+                    demoActive -> "Demo drive running (turn off in Settings)"
+                    !gpsState.permissionGranted -> "Tap for GPS location permission"
                     gpsState.hasFix -> "Live GPS speed"
-                    else -> "Ready • waiting for GPS signal"
+                    else -> "Waiting for GPS lock"
                 },
                 color = if (overspeed) colors.danger else colors.textSecondary,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 textAlign = TextAlign.Center
             )
         }
@@ -499,25 +462,29 @@ fun CarGaugeHeroCard(
         HorizontalDivider(color = colors.divider, thickness = 1.dp)
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Clean Live GPS Trip Footer (replaces km/L, ₹4250, 2400km service!)
+        // 4-slot live telemetry footer: TRIP | TIME | MAX | HEADING + Reset
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LiveStatColumn(value = tripLabel, label = "trip", modifier = Modifier.weight(1f))
-            LiveStatColumn(value = "$maxDisplay", label = "max ${settings.speedUnit.label}", modifier = Modifier.weight(1f))
+            LiveStatColumn(value = tripLabel, label = tripUnit, modifier = Modifier.weight(1f))
+            LiveStatColumn(value = driveTimeLabel, label = "drive", modifier = Modifier.weight(0.95f))
+            LiveStatColumn(value = "$maxDisplay", label = "max", modifier = Modifier.weight(0.85f))
             LiveStatColumn(
-                value = if (gpsState.hasFix) "${gpsState.cardinalDirection} ${gpsState.bearingDeg.roundToInt()}°" else "--",
-                label = "heading",
-                modifier = Modifier.weight(1f)
+                value = if (gpsState.hasFix) gpsState.cardinalDirection else "--",
+                label = "dir",
+                modifier = Modifier.weight(0.75f)
             )
             Box(
                 modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(9.dp))
                     .background(colors.trackBg.copy(alpha = 0.65f))
-                    .clickable(onClick = onResetTrip),
+                    .clickable {
+                        driveSeconds = 0L
+                        onResetTrip()
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -528,6 +495,62 @@ fun CarGaugeHeroCard(
                 )
             }
         }
+    }
+}
+
+private fun carBodyColorFilter(preset: CarColorPreset): ColorFilter? {
+    return when (preset) {
+        CarColorPreset.SILKY_SILVER -> null
+        CarColorPreset.PEARL_WHITE -> ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    1.12f, 0f, 0f, 0f, 18f,
+                    0f, 1.12f, 0f, 0f, 18f,
+                    0f, 0f, 1.10f, 0f, 16f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
+        CarColorPreset.GALLANT_RED -> ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    1.18f, 0f, 0f, 0f, 12f,
+                    0f, 0.34f, 0f, 0f, 0f,
+                    0f, 0f, 0.36f, 0f, 0f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
+        CarColorPreset.OXFORD_BLUE -> ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    0.32f, 0f, 0f, 0f, 0f,
+                    0f, 0.56f, 0f, 0f, 6f,
+                    0f, 0f, 1.18f, 0f, 16f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
+        CarColorPreset.MAGMA_GREY -> ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    0.62f, 0f, 0f, 0f, 0f,
+                    0f, 0.64f, 0f, 0f, 0f,
+                    0f, 0f, 0.68f, 0f, 4f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
+        CarColorPreset.MIDNIGHT_BLACK -> ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    0.38f, 0f, 0f, 0f, 0f,
+                    0f, 0.39f, 0f, 0f, 0f,
+                    0f, 0f, 0.42f, 0f, 3f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
     }
 }
 
@@ -542,18 +565,7 @@ private fun LiveStatColumn(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = value,
-            color = colors.textPrimary,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
-        Text(
-            text = label,
-            color = colors.textMuted,
-            fontSize = 10.sp,
-            maxLines = 1
-        )
+        Text(value, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(label, color = colors.textMuted, fontSize = 9.sp, maxLines = 1)
     }
 }

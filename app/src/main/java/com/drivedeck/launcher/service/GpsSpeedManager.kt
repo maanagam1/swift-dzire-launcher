@@ -17,7 +17,9 @@ data class GpsState(
     val bearingDeg: Float = 0f,
     val hasFix: Boolean = false,
     val accuracyMeters: Float = 0f,
-    val permissionGranted: Boolean = false
+    val permissionGranted: Boolean = false,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 ) {
     val speedKmh: Float get() = speedMs * 3.6f
 
@@ -65,13 +67,16 @@ class GpsSpeedManager(
                 }
             }
             lastLocation = location
+            preferences.saveLastCoords(location.latitude, location.longitude)
 
             _state.value = GpsState(
                 speedMs = filteredSpeedMs,
                 bearingDeg = bearing,
                 hasFix = true,
                 accuracyMeters = if (location.hasAccuracy()) location.accuracy else 0f,
-                permissionGranted = true
+                permissionGranted = true,
+                latitude = location.latitude,
+                longitude = location.longitude
             )
         }
 
@@ -95,6 +100,16 @@ class GpsSpeedManager(
         if (isListening) return
 
         runCatching {
+            val lastKnown = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                ?: locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+            if (lastKnown != null) {
+                preferences.saveLastCoords(lastKnown.latitude, lastKnown.longitude)
+                _state.value = _state.value.copy(
+                    latitude = lastKnown.latitude,
+                    longitude = lastKnown.longitude
+                )
+            }
+
             val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
             var startedAny = false
             providers.forEach { provider ->
@@ -115,9 +130,7 @@ class GpsSpeedManager(
 
     fun stop() {
         if (!isListening) return
-        runCatching {
-            locationManager.removeUpdates(listener)
-        }
+        runCatching { locationManager.removeUpdates(listener) }
         isListening = false
     }
 }

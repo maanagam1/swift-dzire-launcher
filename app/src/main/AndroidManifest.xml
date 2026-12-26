@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- Live Weather & AQI auto-fetch (Open-Meteo, no API key required) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- Optional Ignition / Boot Voice Greeting -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 

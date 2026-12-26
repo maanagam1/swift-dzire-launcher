@@ -154,12 +154,15 @@ class VoicePackManager(
         if (!shouldTrigger) return
 
         val now = System.currentTimeMillis()
-        val cooldownMs = when (reason) {
-            TriggerReason.BOOT -> 10_000L
-            TriggerReason.SCREEN_ON -> 12_000L
-            TriggerReason.LAUNCHER_OPEN -> 8_000L
+        when (settings.voiceCooldown) {
+            com.drivedeck.launcher.data.VoiceCooldown.ONCE_PER_BOOT -> {
+                if (reason != TriggerReason.BOOT && preferences.spokenThisProcess) return
+            }
+            else -> {
+                val cooldownMs = if (reason == TriggerReason.BOOT) 10_000L else settings.voiceCooldown.cooldownMs
+                if (now - preferences.getLastSpoken() < cooldownMs) return
+            }
         }
-        if (now - preferences.getLastSpoken() < cooldownMs) return
 
         preferences.markLastSpoken(now)
         scheduleSpeak(settings, delayMs = settings.voiceDelaySeconds * 1000L)

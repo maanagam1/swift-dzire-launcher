@@ -1,33 +1,17 @@
-# Swift Dzire Luxury Car Launcher (`v1.1.0`)
+# Swift Dzire Luxury Car Launcher (`v1.2.0`)
 
-Aapke reference design ke exact **warm obsidian + champagne gold + ruby dotted arc** luxury bento style me bana native **Kotlin + Jetpack Compose** Android car launcher — with **spinning Swift Dzire alloy wheels**, live GPS animations, and **3 studio-mastered male voice + cinematic SFX packs** offline inside the APK!
+Aapke reference design ke exact **warm obsidian + champagne gold + ruby dotted arc** luxury bento style me bana native **Kotlin + Jetpack Compose** Android car launcher — with **spinning Swift Dzire alloy wheels**, **live Weather & AQI**, **smart volume bar**, **Insurance + PUC date reminders**, **night highway dimmer**, **car body color picker**, and **3 studio-mastered male voice + SFX packs** offline inside the APK!
 
-## What's Inside (`v1.1.0`)
-
-1. **Animated Swift Dzire Hero Card (`CarGaugeHeroCard.kt`)**
-   - 5-ring concentric **ruby-red dotted speedometer arc** (`0` … `180 km/h`) with **pulsing overspeed warning glow**.
-   - Custom transparent **Suzuki Swift Dzire** sedan (`swift_dzire_car.png`) with **real speed-linked rotating front & rear alloy wheels** (`wheel_front.png`, `wheel_rear.png`).
-   - **Moving road dash lines**, subtle **aerodynamic speed streaks** (>40 km/h), **micro suspension bounce**, and soft **Night-mode golden headlight beam**.
-   - Built-in **`Demo`** button right on the card to watch 0 → 116 → 0 km/h spinning wheels & animations while parked!
-   - Clean live GPS footer: **`trip`** | **`max km/h`** | **`heading`** + Reset button (`km/L`, `₹4250`, and `2400 km to service` removed).
-
-2. **Center Column (`HomeScreen.kt`)**
-   - **`Map` Card** (`Open Google Maps` + gently breathing **Champagne Gold** arrow) with **`Work` | `Home`** quick navigation buttons.
-   - **`AQI` + `Weather` Split Card** (`62 AQI moderate` | `21° Clear`, tap to edit).
-   - **Live `Clock & Date` + Welcome Voice Replay Card** (replaced `Log fuel`, pulsing waveform while speaking).
-   - **`Insurance` Reminder Card** (`Expires in 12 days`, tap to edit).
-
-3. **Right Column (`HomeScreen.kt`)**
-   - **`Music` Player Card** with **animated equalizer bars** + Champagne Gold `|◀` `❚❚` `▶|` controls.
-   - **Full-Width `Mute` Strip** (real Android `STREAM_MUSIC` mute/unmute toggle).
-   - **6-Tile Quick Actions Grid**: **`Videos` | `Music` | `Phone` / `Bluetooth` | `Light`/`Night` | `All apps`** (`Fuel log` replaced with `Phone` dialer).
-
-4. **3 Studio Male Voice Packs + Cinematic SFX** (offline MP3s inside `res/raw/`)
-   Line: *"Welcome to Swift Dzire. Please fasten your seat belt and drive safely. Have a wonderful journey!"*
-   - `welcome_swift_dzire_executive.mp3` (10.24s, **Default**) — Warm Executive Male + Ignition Chime & Seatbelt Ping
-   - `welcome_swift_dzire_indian.mp3` (13.14s) — Deep Indian English Male + Full SFX
-   - `welcome_swift_dzire_deep.mp3` (11.89s) — Deep Cinema Baritone + Full SFX
+## What's New in `v1.2.0`
+- **Live Weather & AQI (Open-Meteo, Free / No API Key):** GPS location se har 15 min me real `Temperature`, `Weather Icon` (Clear/Cloudy/Rain/Storm), aur `AQI` color bar auto-update hota hai (offline cached fallback). Tap card to refresh anytime!
+- **Smart `− | Mute | +` Volume Strip:** Physical knob ke bina bhi driving me ek tap me volume down/up ya mute karein.
+- **Real Date-Based `Insurance & PUC` Countdown:** Actual expiry dates pick karein (`DatePickerDialog`) — app khud days countdown dikhata hai (≤30d amber, ≤15d ruby red warning).
+- **Night Highway Screen Dimmer:** Auto-dim (`7 PM – 6 AM`) + manual `0–65%` dimmer slider + 3-state `Light` tile (**Night → Dimmed → Day**).
+- **One-Tap `Voice Mic` Button:** `Map` card me Google Assistant / Voice Navigation Search shortcut.
+- **Swift Dzire Exact Car Color Picker:** *Silky Silver, Pearl White, Gallant Red, Oxford Blue, Magma Grey, Midnight Black*.
+- **Smart Voice Cooldown:** Default `20 min` (ya `1 hr` / `Once per Boot` / `Always`), taaki Maps ya call ke baad baar-baar replay na ho.
+- **Cleaner Luxury Home Screen:** `Demo` button **Settings › Speed & Dash** me move kar diya hai, duplicate voice icon hata kar sirf Clock card par rakha hai, aur live **`drive` timer** (`trip | drive | max | dir`) add kiya hai.
 
 ## Download APK
 
-`releases/SwiftDzireLauncher.apk` (~17 MB)
+`releases/SwiftDzireLauncher.apk` (~17 MB, `versionCode=3`, `versionName=1.2.0`)

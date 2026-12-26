@@ -64,10 +64,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drivedeck.launcher.data.AccentPreset
 import com.drivedeck.launcher.data.BuiltInVoicePack
+import com.drivedeck.launcher.data.CarColorPreset
 import com.drivedeck.launcher.data.LauncherPreferences
 import com.drivedeck.launcher.data.LauncherSettings
 import com.drivedeck.launcher.data.SpeedUnit
 import com.drivedeck.launcher.data.ThemeMode
+import com.drivedeck.launcher.data.VoiceCooldown
 import com.drivedeck.launcher.data.VoiceLanguage
 import com.drivedeck.launcher.data.VoicePreset
 import com.drivedeck.launcher.data.VoiceTriggerMode
@@ -410,6 +412,32 @@ private fun VoicePackTab(
             }
         }
 
+        Spacer(modifier = Modifier.height(10.dp))
+        Text("Repeat Cooldown (prevents replaying after Maps/calls)", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            VoiceCooldown.entries.forEach { cd ->
+                val selected = settings.voiceCooldown == cd
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (selected) colors.accent else colors.trackBg)
+                        .clickable { onUpdateSettings { it.copy(voiceCooldown = cd) } }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = cd.label,
+                        color = if (selected) Color(0xFF171109) else colors.textPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
         SliderRow(
             label = "Startup Delay (car amplifier warm-up)",
@@ -675,6 +703,72 @@ private fun AppearanceTab(
     }
 
     SettingsCard {
+        Text("Swift Dzire Car Body Color", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CarColorPreset.entries.forEach { carCol ->
+                val selected = settings.carColor == carCol
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clickable { onUpdateSettings { it.copy(carColor = carCol) } }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(Color(carCol.swatchHex))
+                            .border(
+                                width = if (selected) 3.dp else 1.dp,
+                                color = if (selected) colors.accent else colors.cardBorder,
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected) {
+                            val checkTint = if (carCol == CarColorPreset.PEARL_WHITE || carCol == CarColorPreset.SILKY_SILVER) Color(0xFF171109) else Color.White
+                            Icon(Icons.Rounded.Check, contentDescription = carCol.label, tint = checkTint, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(carCol.label.substringAfter(" "), color = colors.textSecondary, fontSize = 10.sp)
+                }
+            }
+        }
+    }
+
+    SettingsCard {
+        Text("Night Highway Screen Dimmer", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Auto Dim (7 PM – 6 AM)", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Soft dark tint reduces glare on highway night drives", color = colors.textMuted, fontSize = 11.sp)
+            }
+            Switch(
+                checked = settings.autoDimNight,
+                onCheckedChange = { onUpdateSettings { s -> s.copy(autoDimNight = it) } },
+                colors = SwitchDefaults.colors(checkedTrackColor = colors.accent)
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        SliderRow(
+            label = "Manual Dimmer Level (0% = off)",
+            valueText = "${(settings.nightDimmerLevel * 100).roundToInt()}%",
+            value = settings.nightDimmerLevel,
+            range = 0f..0.65f,
+            steps = 0,
+            onValueChange = { v -> onUpdateSettings { it.copy(nightDimmerLevel = v) } }
+        )
+    }
+
+    SettingsCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -774,8 +868,26 @@ private fun DashboardTab(
 
     SectionHeader(
         title = "Speedometer, Clock & Motion",
-        subtitle = "Wheel spin speed, moving road streaks & overspeed glow follow your live GPS speed (or Demo button on Home)"
+        subtitle = "Wheel spin speed, moving road streaks & overspeed glow follow your live GPS speed"
     )
+
+    SettingsCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Demo Drive Mode (Test Animation)", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Simulate 0–116 km/h to preview spinning wheels while parked", color = colors.textMuted, fontSize = 12.sp)
+            }
+            Switch(
+                checked = settings.demoDriveActive,
+                onCheckedChange = { onUpdateSettings { s -> s.copy(demoDriveActive = it) } },
+                colors = SwitchDefaults.colors(checkedTrackColor = colors.accent)
+            )
+        }
+    }
 
     SettingsCard {
         Row(

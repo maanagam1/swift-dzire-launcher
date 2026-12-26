@@ -1,7 +1,9 @@
 package com.drivedeck.launcher.ui.components
 
+import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,20 +16,26 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -35,27 +43,47 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.drivedeck.launcher.data.LauncherSettings
 import com.drivedeck.launcher.ui.theme.LocalDriveDeckColors
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun EditVehicleStatsDialog(
     settings: LauncherSettings,
     onSave: (
-        insuranceLabel: String,
-        aqiValue: Int,
-        weatherTempC: Int,
-        weatherCondition: String,
+        insuranceExpiryMs: Long,
+        pucExpiryMs: Long,
         workDest: String,
         homeDest: String
     ) -> Unit,
+    onRefreshWeatherNow: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalDriveDeckColors.current
-    var insurance by remember { mutableStateOf(settings.insuranceLabel) }
-    var aqi by remember { mutableStateOf(settings.aqiValue.toString()) }
-    var temp by remember { mutableStateOf(settings.weatherTempC.toString()) }
-    var cond by remember { mutableStateOf(settings.weatherCondition) }
+    val context = LocalContext.current
+    val fmt = remember { SimpleDateFormat("d MMM yyyy", Locale.getDefault()) }
+
+    var insuranceMs by remember { mutableLongStateOf(settings.insuranceExpiryMs) }
+    var pucMs by remember { mutableLongStateOf(settings.pucExpiryMs) }
     var work by remember { mutableStateOf(settings.workDestination) }
     var home by remember { mutableStateOf(settings.homeDestination) }
+
+    fun pickDate(currentMs: Long, onPicked: (Long) -> Unit) {
+        val cal = Calendar.getInstance().apply { timeInMillis = currentMs }
+        DatePickerDialog(
+            context,
+            { _, y, m, d ->
+                val chosen = Calendar.getInstance().apply {
+                    set(y, m, d, 23, 59, 0)
+                }
+                onPicked(chosen.timeInMillis)
+            },
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH),
+            cal.get(Calendar.DAY_OF_MONTH)
+        ).show()
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -66,22 +94,40 @@ fun EditVehicleStatsDialog(
                 .border(1.dp, colors.cardBorder, RoundedCornerShape(22.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Dashboard Info & Shortcuts", color = colors.accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Reminders & Shortcuts", color = colors.accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
 
-            LuxuryTextField(insurance, { insurance = it }, "Insurance status", KeyboardType.Text, Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LuxuryTextField(aqi, { aqi = it }, "AQI value", KeyboardType.Number, Modifier.weight(1f))
-                LuxuryTextField(temp, { temp = it }, "Temp (°C)", KeyboardType.Number, Modifier.weight(1f))
-                LuxuryTextField(cond, { cond = it }, "Weather", KeyboardType.Text, Modifier.weight(1.2f))
-            }
+            DatePickerRow(
+                label = "Insurance Expiry Date",
+                value = fmt.format(Date(insuranceMs)),
+                daysLeft = LauncherSettings.daysRemaining(insuranceMs),
+                onClick = { pickDate(insuranceMs) { insuranceMs = it } }
+            )
+
+            DatePickerRow(
+                label = "PUC (Pollution) Expiry Date",
+                value = fmt.format(Date(pucMs)),
+                daysLeft = LauncherSettings.daysRemaining(pucMs),
+                onClick = { pickDate(pucMs) { pucMs = it } }
+            )
+
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LuxuryTextField(work, { work = it }, "Work address / query", KeyboardType.Text, Modifier.weight(1f))
                 LuxuryTextField(home, { home = it }, "Home address / query", KeyboardType.Text, Modifier.weight(1f))
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            OutlinedButton(
+                onClick = {
+                    onRefreshWeatherNow()
+                    onDismiss()
+                },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Refresh Live Weather & AQI Now", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(12.dp)) {
                     Text("Cancel", color = colors.textSecondary)
@@ -90,10 +136,8 @@ fun EditVehicleStatsDialog(
                 Button(
                     onClick = {
                         onSave(
-                            insurance.ifBlank { settings.insuranceLabel },
-                            aqi.toIntOrNull() ?: settings.aqiValue,
-                            temp.toIntOrNull() ?: settings.weatherTempC,
-                            cond.ifBlank { settings.weatherCondition },
+                            insuranceMs,
+                            pucMs,
                             work.ifBlank { "Work" },
                             home.ifBlank { "Home" }
                         )
@@ -105,6 +149,46 @@ fun EditVehicleStatsDialog(
                     Text("Save", fontWeight = FontWeight.Bold)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DatePickerRow(
+    label: String,
+    value: String,
+    daysLeft: Long,
+    onClick: () -> Unit
+) {
+    val colors = LocalDriveDeckColors.current
+    val statusColor = when {
+        daysLeft <= 15 -> colors.danger
+        daysLeft <= 30 -> colors.warning
+        else -> colors.success
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.cardBg)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column {
+            Text(label, color = colors.textMuted, fontSize = 11.sp)
+            Text(value, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = if (daysLeft < 0) "Expired" else "${daysLeft}d left",
+                color = statusColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = colors.accent)
         }
     }
 }
