@@ -12,10 +12,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,8 +39,11 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.OndemandVideo
 import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.WbCloudy
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.Add
@@ -82,11 +87,14 @@ import androidx.compose.ui.unit.sp
 import com.drivedeck.launcher.data.AppInfo
 import com.drivedeck.launcher.data.BuiltInVoicePack
 import com.drivedeck.launcher.data.LauncherSettings
+import com.drivedeck.launcher.data.QuickTileAction
+import com.drivedeck.launcher.data.QuickTileConfig
 import com.drivedeck.launcher.data.WallpaperPreset
 import com.drivedeck.launcher.service.GpsState
 import com.drivedeck.launcher.service.MediaUiState
 import com.drivedeck.launcher.service.TtsStatus
 import com.drivedeck.launcher.ui.components.CarGaugeHeroCard
+import com.drivedeck.launcher.ui.components.EditQuickTileDialog
 import com.drivedeck.launcher.ui.components.EditVehicleStatsDialog
 import com.drivedeck.launcher.ui.theme.LocalDriveDeckColors
 import kotlinx.coroutines.delay
@@ -119,17 +127,14 @@ fun HomeScreen(
     onSaveVehicleStats: (Long, Long, String, String) -> Unit,
     onRefreshWeatherNow: () -> Unit,
     onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onSaveQuickTile: (QuickTileConfig) -> Unit,
+    onExecuteQuickTile: (QuickTileConfig) -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onTogglePin: (String) -> Unit,
     onRefreshApps: () -> Unit,
     onOpenNavigation: () -> Unit,
     onNavigateToDestination: (String) -> Unit,
     onVoiceSearch: () -> Unit,
-    onOpenVideos: () -> Unit,
-    onOpenMusicApp: () -> Unit,
-    onOpenPhone: () -> Unit,
-    onOpenBluetooth: () -> Unit,
-    onToggleLightMode: () -> Unit,
     onToggleMute: () -> Unit,
     onVolumeDown: () -> Unit,
     onVolumeUp: () -> Unit,
@@ -152,6 +157,7 @@ fun HomeScreen(
 ) {
     val colors = LocalDriveDeckColors.current
     val context = LocalContext.current
+    var editingTile by remember { mutableStateOf<QuickTileConfig?>(null) }
 
     var now by remember { mutableStateOf(Date()) }
     LaunchedEffect(Unit) {
@@ -168,27 +174,19 @@ fun HomeScreen(
     }
 
     val ambient = rememberInfiniteTransition(label = "cockpitAmbient")
-    val navArrowBreath by ambient.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "navArrow"
-    )
+    val navArrowBreath by ambient.animateFloat(0.94f, 1.06f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "navArrow")
     val eq1 by ambient.animateFloat(0.28f, 1.0f, infiniteRepeatable(tween(420), RepeatMode.Reverse), label = "eq1")
     val eq2 by ambient.animateFloat(0.45f, 0.95f, infiniteRepeatable(tween(340), RepeatMode.Reverse), label = "eq2")
     val eq3 by ambient.animateFloat(0.22f, 0.88f, infiniteRepeatable(tween(510), RepeatMode.Reverse), label = "eq3")
     val eq4 by ambient.animateFloat(0.38f, 1.0f, infiniteRepeatable(tween(390), RepeatMode.Reverse), label = "eq4")
     val voicePulse by ambient.animateFloat(0.92f, 1.14f, infiniteRepeatable(tween(480), RepeatMode.Reverse), label = "vp")
 
-    // Dynamic AQI bar color
     val aqiColor = when {
         settings.aqiValue <= 50 -> Color(0xFF4ADE80)
         settings.aqiValue <= 100 -> Color(0xFF9BE15D)
         settings.aqiValue <= 150 -> Color(0xFFF59E0B)
         else -> Color(0xFFEF4444)
     }
-
-    // Dynamic Weather icon
     val weatherIcon = when (settings.weatherCode) {
         0 -> Icons.Outlined.WbSunny
         in 51..67, in 80..82 -> Icons.Rounded.WaterDrop
@@ -196,7 +194,6 @@ fun HomeScreen(
         else -> Icons.Outlined.WbCloudy
     }
 
-    // Real date-based Insurance & PUC countdowns
     val insDays = remember(settings.insuranceExpiryMs) { LauncherSettings.daysRemaining(settings.insuranceExpiryMs) }
     val pucDays = remember(settings.pucExpiryMs) { LauncherSettings.daysRemaining(settings.pucExpiryMs) }
     val minReminderDays = minOf(insDays, pucDays)
@@ -217,10 +214,15 @@ fun HomeScreen(
         } else null
     }
 
+    val appsByPkg = remember(installedApps) { installedApps.associateBy { it.packageName } }
+    val tiles = remember(settings.quickTiles) {
+        val list = settings.quickTiles.sortedBy { it.slot }
+        if (list.size == 6) list else LauncherSettings.defaultQuickTiles()
+    }
     val dimAlpha = settings.effectiveDimAlpha()
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Obsidian Luxury Background
+        // Vivid full-brightness Obsidian background
         if (customWallpaperBitmap != null) {
             Image(
                 bitmap = customWallpaperBitmap,
@@ -228,11 +230,7 @@ fun HomeScreen(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(if (colors.isDark) Color(0xAA0A0606) else Color(0x88ECE6DF))
-            )
+            Box(modifier = Modifier.fillMaxSize().background(if (colors.isDark) Color(0x880D0909) else Color(0x66F4EFE9)))
         } else if (colors.isDark) {
             Box(
                 modifier = Modifier
@@ -240,7 +238,7 @@ fun HomeScreen(
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                Color(settings.wallpaperPreset.glowHex).copy(alpha = 0.25f),
+                                Color(settings.wallpaperPreset.glowHex).copy(alpha = 0.28f),
                                 Color(settings.wallpaperPreset.bottomHex),
                                 Color(settings.wallpaperPreset.topHex)
                             ),
@@ -252,14 +250,11 @@ fun HomeScreen(
             Box(modifier = Modifier.fillMaxSize().background(colors.bgOuter))
         }
 
-        // Clean 3-Column Luxury Bento Grid
         Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // ================= LEFT COLUMN: SWIFT DZIRE + SPINNING WHEELS + LIVE GPS =================
+            // LEFT COLUMN: HD Animated Swift Dzire + Spinning Wheels + Live GPS
             CarGaugeHeroCard(
                 settings = settings,
                 gpsState = gpsState,
@@ -270,63 +265,43 @@ fun HomeScreen(
                 modifier = Modifier.weight(0.365f).fillMaxHeight()
             )
 
-            // ================= CENTER COLUMN =================
-            Column(
-                modifier = Modifier.weight(0.33f).fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // 1) Map Card with Voice Search Mic + Pulsing Gold Arrow + Work | Home
+            // CENTER COLUMN
+            Column(modifier = Modifier.weight(0.33f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // 1) Map Card
                 Column(
                     modifier = Modifier
-                        .weight(1.45f)
+                        .weight(1.42f)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
                         .background(colors.cardBg)
                         .border(1.dp, colors.cardBorder, RoundedCornerShape(18.dp))
                 ) {
                     Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenNavigation)
-                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                        modifier = Modifier.weight(1f).fillMaxWidth().clickable(onClick = onOpenNavigation).padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(verticalArrangement = Arrangement.Center) {
-                            Text("Map", color = colors.textPrimary, fontSize = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
-                            Text("Open Google Maps", color = colors.textSecondary, fontSize = 13.sp)
+                            Text("Map", color = colors.textPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+                            Text("Open Google Maps", color = colors.textSecondary, fontSize = 12.sp)
                         }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            // One-tap Hands-Free Voice Mic button
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(38.dp)
                                     .clip(CircleShape)
-                                    .background(colors.accent.copy(alpha = 0.14f))
-                                    .border(1.dp, colors.accent.copy(alpha = 0.35f), CircleShape)
+                                    .background(colors.accent.copy(alpha = 0.16f))
+                                    .border(1.dp, colors.accent.copy(alpha = 0.4f), CircleShape)
                                     .clickable(onClick = onVoiceSearch),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Mic,
-                                    contentDescription = "Voice search",
-                                    tint = colors.accent,
-                                    modifier = Modifier.size(21.dp)
-                                )
+                                Icon(Icons.Rounded.Mic, contentDescription = "Voice search", tint = colors.accent, modifier = Modifier.size(20.dp))
                             }
-
                             Canvas(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .graphicsLayer {
-                                        scaleX = navArrowBreath
-                                        scaleY = navArrowBreath
-                                    }
+                                modifier = Modifier.size(38.dp).graphicsLayer {
+                                    scaleX = navArrowBreath
+                                    scaleY = navArrowBreath
+                                }
                             ) {
                                 val w = size.width
                                 val h = size.height
@@ -341,27 +316,19 @@ fun HomeScreen(
                             }
                         }
                     }
-
                     HorizontalDivider(color = colors.divider, thickness = 1.dp)
-
-                    Row(modifier = Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier.weight(1f).fillMaxHeight().clickable { onNavigateToDestination(settings.workDestination) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("Work", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                    Row(modifier = Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight().clickable { onNavigateToDestination(settings.workDestination) }, contentAlignment = Alignment.Center) {
+                            Text("Work", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                         }
                         VerticalDivider(color = colors.divider, thickness = 1.dp, modifier = Modifier.fillMaxHeight())
-                        Box(
-                            modifier = Modifier.weight(1f).fillMaxHeight().clickable { onNavigateToDestination(settings.homeDestination) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("Home", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight().clickable { onNavigateToDestination(settings.homeDestination) }, contentAlignment = Alignment.Center) {
+                            Text("Home", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
 
-                // 2) LIVE AQI + Weather Split Card (Auto-fetched via Open-Meteo, tap to refresh!)
+                // 2) Live AQI + Weather Split Card
                 Row(
                     modifier = Modifier
                         .weight(0.72f)
@@ -374,47 +341,27 @@ fun HomeScreen(
                 ) {
                     Row(modifier = Modifier.weight(1f).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            modifier = Modifier
-                                .width(6.dp)
-                                .fillMaxHeight()
-                                .padding(vertical = 8.dp)
-                                .clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp))
-                                .background(aqiColor)
+                            modifier = Modifier.width(6.dp).fillMaxHeight().padding(vertical = 8.dp)
+                                .clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp)).background(aqiColor)
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                         Column(verticalArrangement = Arrangement.Center) {
-                            Text(settings.aqiValue.toString(), color = colors.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp)
-                            Text(
-                                text = if (isRefreshingWeather) "Updating..." else settings.aqiLabel,
-                                color = colors.textSecondary,
-                                fontSize = 11.sp,
-                                maxLines = 1
-                            )
+                            Text(settings.aqiValue.toString(), color = colors.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 26.sp)
+                            Text(if (isRefreshingWeather) "Updating..." else settings.aqiLabel, color = colors.textSecondary, fontSize = 10.sp, maxLines = 1)
                         }
                     }
-
                     VerticalDivider(color = colors.divider, thickness = 1.dp, modifier = Modifier.fillMaxHeight())
-
-                    Row(
-                        modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(weatherIcon, contentDescription = "Weather", tint = colors.accent, modifier = Modifier.size(24.dp))
-                        Spacer(modifier = Modifier.width(9.dp))
+                    Row(modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        Icon(weatherIcon, contentDescription = "Weather", tint = colors.accent, modifier = Modifier.size(22.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Column(verticalArrangement = Arrangement.Center) {
-                            Text("${settings.weatherTempC}°", color = colors.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp)
-                            Text(
-                                text = if (settings.weatherIsLive) "${settings.weatherCondition} • Live" else settings.weatherCondition,
-                                color = colors.textSecondary,
-                                fontSize = 10.sp,
-                                maxLines = 1
-                            )
+                            Text("${settings.weatherTempC}°", color = colors.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 26.sp)
+                            Text(if (settings.weatherIsLive) "${settings.weatherCondition} • Live" else settings.weatherCondition, color = colors.textSecondary, fontSize = 10.sp, maxLines = 1)
                         }
                     }
                 }
 
-                // 3) Live Clock, Date & SINGLE Welcome Voice Replay Button
+                // 3) Live Clock + Voice Replay Card
                 Row(
                     modifier = Modifier
                         .weight(0.76f)
@@ -423,41 +370,35 @@ fun HomeScreen(
                         .background(colors.cardBg)
                         .border(1.dp, colors.cardBorder, RoundedCornerShape(18.dp))
                         .clickable(onClick = onPlayVoicePack)
-                        .padding(horizontal = 18.dp),
+                        .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(verticalArrangement = Arrangement.Center) {
-                        Text(timeText, color = colors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text(
-                            text = if (isSpeaking) "Playing welcome voice..." else dateText,
-                            color = if (isSpeaking) colors.accent else colors.textSecondary,
-                            fontSize = 12.sp,
-                            maxLines = 1
-                        )
+                        Text(timeText, color = colors.textPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(if (isSpeaking) "Playing welcome voice..." else dateText, color = if (isSpeaking) colors.accent else colors.textSecondary, fontSize = 11.sp, maxLines = 1)
                     }
                     Box(
                         modifier = Modifier
                             .graphicsLayer {
                                 val s = if (isSpeaking) voicePulse else 1f
-                                scaleX = s
-                                scaleY = s
+                                scaleX = s; scaleY = s
                             }
-                            .size(40.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
-                            .background(colors.accent.copy(alpha = if (isSpeaking) 0.28f else 0.14f)),
+                            .background(colors.accent.copy(alpha = if (isSpeaking) 0.30f else 0.16f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = if (isSpeaking) Icons.Rounded.GraphicEq else Icons.Rounded.RecordVoiceOver,
                             contentDescription = "Replay welcome voice",
                             tint = colors.accent,
-                            modifier = Modifier.size(21.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
 
-                // 4) Real Date-Based Insurance + PUC Countdown Reminder Card
+                // 4) Insurance & PUC Date Countdown Card
                 Row(
                     modifier = Modifier
                         .weight(0.76f)
@@ -466,62 +407,45 @@ fun HomeScreen(
                         .background(colors.cardBg)
                         .border(
                             width = if (minReminderDays <= 15) 1.2.dp else 1.dp,
-                            color = if (minReminderDays <= 15) colors.danger.copy(alpha = 0.65f) else colors.cardBorder,
+                            color = if (minReminderDays <= 15) colors.danger.copy(alpha = 0.75f) else colors.cardBorder,
                             shape = RoundedCornerShape(18.dp)
                         )
                         .clickable { onSetShowEditStats(true) }
-                        .padding(horizontal = 18.dp),
+                        .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                        Text("Insurance & PUC", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                        Text(reminderText, color = reminderColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text("Insurance & PUC", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text(reminderText, color = reminderColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
-                    Icon(
-                        imageVector = Icons.Outlined.Description,
-                        contentDescription = "Reminders",
-                        tint = if (minReminderDays <= 15) colors.danger else colors.accent,
-                        modifier = Modifier.size(26.dp)
-                    )
+                    Icon(Icons.Outlined.Description, contentDescription = "Reminders", tint = if (minReminderDays <= 15) colors.danger else colors.accent, modifier = Modifier.size(24.dp))
                 }
             }
 
-            // ================= RIGHT COLUMN: MUSIC / - MUTE + / 6-TILE GRID =================
-            Column(
-                modifier = Modifier.weight(0.305f).fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // 1) Music Player Card (+ animated equalizer bars)
+            // RIGHT COLUMN
+            Column(modifier = Modifier.weight(0.305f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // 1) Music Card
                 Column(
                     modifier = Modifier
-                        .weight(1.38f)
+                        .weight(1.36f)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
                         .background(colors.cardBg)
                         .border(1.dp, colors.cardBorder, RoundedCornerShape(18.dp))
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = {
-                                if (!mediaState.notificationAccessGranted) onOpenMediaAccess()
-                                else onOpenMusicApp()
-                            }),
+                        modifier = Modifier.fillMaxWidth().clickable(onClick = {
+                            if (!mediaState.notificationAccessGranted) onOpenMediaAccess()
+                            else onExecuteQuickTile(QuickTileConfig(1, "Music", QuickTileAction.MUSIC))
+                        }),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (mediaState.hasActiveSession) mediaState.title else "Evening Drive",
-                                color = colors.textPrimary,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Text(if (mediaState.hasActiveSession) mediaState.title else "Evening Drive", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = when {
@@ -529,149 +453,101 @@ fun HomeScreen(
                                     !mediaState.notificationAccessGranted -> "Tap for live track info"
                                     else -> "Ready in Music player"
                                 },
-                                color = colors.textSecondary,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = colors.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            verticalAlignment = Alignment.Bottom,
-                            modifier = Modifier.height(20.dp).padding(start = 8.dp)
-                        ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom, modifier = Modifier.height(18.dp).padding(start = 6.dp)) {
                             val bars = if (mediaState.isPlaying) listOf(eq1, eq2, eq3, eq4) else listOf(0.22f, 0.34f, 0.20f, 0.28f)
                             bars.forEach { frac ->
-                                Box(
-                                    modifier = Modifier
-                                        .width(3.dp)
-                                        .height((20f * frac).dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(colors.accent.copy(alpha = if (mediaState.isPlaying) 0.9f else 0.35f))
-                                )
+                                Box(modifier = Modifier.width(3.dp).height((18f * frac).dp).clip(RoundedCornerShape(2.dp)).background(colors.accent.copy(alpha = if (mediaState.isPlaying) 0.95f else 0.38f)))
                             }
                         }
                     }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SkipPrevious,
-                            contentDescription = "Previous",
-                            tint = colors.accent,
-                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onMediaPrev).padding(2.dp)
-                        )
-                        Icon(
-                            imageVector = if (mediaState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (mediaState.isPlaying) "Pause" else "Play",
-                            tint = colors.accent,
-                            modifier = Modifier.size(54.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onMediaPlayPause).padding(2.dp)
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.SkipNext,
-                            contentDescription = "Next",
-                            tint = colors.accent,
-                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onMediaNext).padding(2.dp)
-                        )
+                    Row(modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = colors.accent, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onMediaPrev).padding(2.dp))
+                        Icon(if (mediaState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Play/Pause", tint = colors.accent, modifier = Modifier.size(50.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onMediaPlayPause).padding(2.dp))
+                        Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = colors.accent, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onMediaNext).padding(2.dp))
                     }
                 }
 
-                // 2) Smart - | Mute | + Volume Control Strip!
+                // 2) Smart - | Mute | + Volume Strip
                 Row(
                     modifier = Modifier
                         .weight(0.68f)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(if (isMuted) colors.rubyGauge.copy(alpha = 0.22f) else colors.cardBg)
-                        .border(
-                            width = 1.dp,
-                            color = if (isMuted) colors.rubyGauge.copy(alpha = 0.65f) else colors.cardBorder,
-                            shape = RoundedCornerShape(18.dp)
-                        ),
+                        .background(if (isMuted) colors.rubyGauge.copy(alpha = 0.25f) else colors.cardBg)
+                        .border(1.dp, if (isMuted) colors.rubyGauge.copy(alpha = 0.7f) else colors.cardBorder, RoundedCornerShape(18.dp)),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier.weight(0.28f).fillMaxHeight().clickable(onClick = onVolumeDown),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.Remove, contentDescription = "Volume down", tint = colors.accent, modifier = Modifier.size(26.dp))
+                    Box(modifier = Modifier.weight(0.28f).fillMaxHeight().clickable(onClick = onVolumeDown), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Remove, contentDescription = "Volume down", tint = colors.accent, modifier = Modifier.size(24.dp))
                     }
                     VerticalDivider(color = colors.divider, thickness = 1.dp, modifier = Modifier.fillMaxHeight(0.65f))
-                    Row(
-                        modifier = Modifier.weight(0.44f).fillMaxHeight().clickable(onClick = onToggleMute),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                            contentDescription = "Mute toggle",
-                            tint = if (isMuted) colors.rubyGauge else colors.textPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
+                    Row(modifier = Modifier.weight(0.44f).fillMaxHeight().clickable(onClick = onToggleMute), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        Icon(if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Mute", tint = if (isMuted) colors.rubyGauge else colors.textPrimary, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isMuted) "Muted" else "Mute",
-                            color = colors.textPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Text(if (isMuted) "Muted" else "Mute", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                     VerticalDivider(color = colors.divider, thickness = 1.dp, modifier = Modifier.fillMaxHeight(0.65f))
-                    Box(
-                        modifier = Modifier.weight(0.28f).fillMaxHeight().clickable(onClick = onVolumeUp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Volume up", tint = colors.accent, modifier = Modifier.size(26.dp))
+                    Box(modifier = Modifier.weight(0.28f).fillMaxHeight().clickable(onClick = onVolumeUp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Volume up", tint = colors.accent, modifier = Modifier.size(24.dp))
                     }
                 }
 
-                // 3) 6-Tile Quick Grid
+                // 3) EDITABLE 6-Tile Quick Grid (Hold any tile to change app/shortcut!)
                 Column(
                     modifier = Modifier
-                        .weight(1.62f)
+                        .weight(1.66f)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
                         .background(colors.cardBg)
                         .border(1.dp, colors.cardBorder, RoundedCornerShape(18.dp))
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        QuickTile(Icons.Outlined.OndemandVideo, "Videos", onOpenVideos, Modifier.weight(1f))
-                        QuickTile(Icons.Outlined.MusicNote, "Music", onOpenMusicApp, Modifier.weight(1f))
-                        QuickTile(Icons.Outlined.Phone, "Phone", onOpenPhone, Modifier.weight(1f))
+                    Row(modifier = Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        tiles.take(3).forEach { tile ->
+                            EditableQuickTile(
+                                tile = tile,
+                                customApp = tile.packageName?.let { appsByPkg[it] },
+                                isDark = colors.isDark,
+                                isDimmed = dimAlpha > 0.1f,
+                                onClick = { onExecuteQuickTile(tile) },
+                                onLongClick = { editingTile = tile },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
-                    Row(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        QuickTile(Icons.Rounded.Bluetooth, "Bluetooth", onOpenBluetooth, Modifier.weight(1f))
-                        QuickTile(
-                            Icons.Outlined.LightMode,
-                            if (colors.isDark) (if (dimAlpha > 0.1f) "Dimmed" else "Light") else "Night",
-                            onToggleLightMode,
-                            Modifier.weight(1f)
-                        )
-                        QuickTile(Icons.Outlined.GridView, "All apps", { onSetShowDrawer(true) }, Modifier.weight(1f))
+                    Row(modifier = Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        tiles.drop(3).take(3).forEach { tile ->
+                            EditableQuickTile(
+                                tile = tile,
+                                customApp = tile.packageName?.let { appsByPkg[it] },
+                                isDark = colors.isDark,
+                                isDimmed = dimAlpha > 0.1f,
+                                onClick = { onExecuteQuickTile(tile) },
+                                onLongClick = { editingTile = tile },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Non-blocking Night Dimmer Overlay for comfortable highway night driving!
+        // Only dim if user explicitly turned dimmer ON (default 0f = 100% full bright!)
         if (dimAlpha > 0.01f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFF060403).copy(alpha = dimAlpha))
+            Box(modifier = Modifier.fillMaxSize().background(Color(0xFF060403).copy(alpha = dimAlpha)))
+        }
+
+        // Edit Quick Menu Tile Dialog (triggered by holding any of the 6 tiles!)
+        editingTile?.let { tile ->
+            EditQuickTileDialog(
+                tile = tile,
+                installedApps = installedApps,
+                onSave = { updated -> onSaveQuickTile(updated) },
+                onDismiss = { editingTile = null }
             )
         }
 
@@ -725,31 +601,63 @@ fun HomeScreen(
                 onOpenMediaAccess = onOpenMediaAccess,
                 onOpenTtsSettings = onOpenTtsSettings,
                 onToggleWakeService = onToggleWakeService,
+                onEditQuickTile = { slot ->
+                    onCloseSettings()
+                    editingTile = tiles.firstOrNull { it.slot == slot }
+                },
                 onDismiss = onCloseSettings
             )
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun QuickTile(
-    icon: ImageVector,
-    label: String,
+private fun EditableQuickTile(
+    tile: QuickTileConfig,
+    customApp: AppInfo?,
+    isDark: Boolean,
+    isDimmed: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalDriveDeckColors.current
+    val displayLabel = if (tile.action == QuickTileAction.LIGHT) {
+        if (isDark) (if (isDimmed) "Dimmed" else "Light") else "Night"
+    } else tile.label
+
     Column(
         modifier = modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(vertical = 4.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(icon, contentDescription = label, tint = colors.accent, modifier = Modifier.size(28.dp))
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(label, color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        if (tile.action == QuickTileAction.CUSTOM_APP && customApp?.icon != null) {
+            Image(
+                bitmap = customApp.icon,
+                contentDescription = displayLabel,
+                modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))
+            )
+        } else {
+            val icon: ImageVector = when (tile.action) {
+                QuickTileAction.VIDEOS -> Icons.Outlined.OndemandVideo
+                QuickTileAction.MUSIC -> Icons.Outlined.MusicNote
+                QuickTileAction.PHONE -> Icons.Outlined.Phone
+                QuickTileAction.BLUETOOTH -> Icons.Rounded.Bluetooth
+                QuickTileAction.LIGHT -> Icons.Outlined.LightMode
+                QuickTileAction.ALL_APPS -> Icons.Outlined.GridView
+                QuickTileAction.MAPS -> Icons.Outlined.Navigation
+                QuickTileAction.VOICE -> Icons.Outlined.RecordVoiceOver
+                QuickTileAction.SETTINGS -> Icons.Outlined.Settings
+                QuickTileAction.CUSTOM_APP -> Icons.Outlined.GridView
+            }
+            Icon(icon, contentDescription = displayLabel, tint = colors.accent, modifier = Modifier.size(26.dp))
+        }
+        Spacer(modifier = Modifier.height(5.dp))
+        Text(displayLabel, color = colors.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -18,29 +18,29 @@ enum class ThemeMode(val label: String) {
 }
 
 enum class AccentPreset(val label: String, val hex: Long) {
-    CHAMPAGNE("Champagne Gold", 0xFFDFCC9B),
-    CRIMSON("Ruby Red", 0xFFE0484D),
+    CHAMPAGNE("Champagne Gold", 0xFFECD8A4),
+    CRIMSON("Ruby Red", 0xFFF24B50),
     CYAN("Ice Cyan", 0xFF38BDF8),
     EMERALD("Mint Emerald", 0xFF4ADE80),
     AMBER("Warm Amber", 0xFFF59E0B),
-    SILVER("Titanium Silver", 0xFFD6DCE5)
+    SILVER("Titanium Silver", 0xFFE2E8F0)
 }
 
 enum class CarColorPreset(val label: String, val swatchHex: Long) {
     SILKY_SILVER("Silky Silver", 0xFFD0D5DC),
     PEARL_WHITE("Pearl White", 0xFFF4F5F7),
-    GALLANT_RED("Gallant Red", 0xFFB82E35),
-    OXFORD_BLUE("Oxford Blue", 0xFF284B7A),
+    GALLANT_RED("Gallant Red", 0xFFC63238),
+    OXFORD_BLUE("Oxford Blue", 0xFF28558F),
     MAGMA_GREY("Magma Grey", 0xFF6B7280),
     MIDNIGHT_BLACK("Midnight Black", 0xFF23252B)
 }
 
 enum class WallpaperPreset(val label: String, val topHex: Long, val bottomHex: Long, val glowHex: Long) {
-    OBSIDIAN("Obsidian Luxury", 0xFF0A0606, 0xFF140D0D, 0xFF3A1A1A),
-    MIDNIGHT("Midnight Carbon", 0xFF060A12, 0xFF0E1729, 0xFF1E3A5F),
-    CRIMSON("Ruby Cockpit", 0xFF120608, 0xFF1D0B0E, 0xFF5A161E),
-    AMOLED("Pure Black", 0xFF000000, 0xFF080606, 0xFF1B1212),
-    CUSTOM("Custom Photo", 0xFF0A0606, 0xFF140D0D, 0xFF3A1A1A)
+    OBSIDIAN("Obsidian Luxury", 0xFF0E0A0A, 0xFF1A1212, 0xFF4B2424),
+    MIDNIGHT("Midnight Carbon", 0xFF09101C, 0xFF132038, 0xFF26497A),
+    CRIMSON("Ruby Cockpit", 0xFF18080B, 0xFF271014, 0xFF6E1E28),
+    AMOLED("Pure Black", 0xFF000000, 0xFF0D0A0A, 0xFF2A1D1D),
+    CUSTOM("Custom Photo", 0xFF0E0A0A, 0xFF1A1212, 0xFF4B2424)
 }
 
 enum class SpeedUnit(val label: String, val factor: Float) {
@@ -49,16 +49,25 @@ enum class SpeedUnit(val label: String, val factor: Float) {
 }
 
 enum class VoiceTriggerMode(val label: String, val description: String) {
-    SCREEN_ON("Car Start / Screen On", "Plays when the car screen wakes up or launcher starts"),
-    EVERY_OPEN("Every Launcher Open", "Plays every time you return to the home screen"),
-    BOOT_ONLY("Car Ignition / Boot Only", "Plays once when the Android head unit powers on")
+    SCREEN_OFF_THEN_ON(
+        "Screen Off → On (Recommended)",
+        "Plays ONLY when screen turns OFF and back ON again (never repeats on Home/Maps)"
+    ),
+    BOOT_ONLY(
+        "Car Ignition / Boot Only",
+        "Plays once when the Android head unit powers on"
+    ),
+    EVERY_OPEN(
+        "Every Launcher Open",
+        "Plays every time you return to the home screen"
+    )
 }
 
 enum class VoiceCooldown(val label: String, val cooldownMs: Long) {
-    ONCE_20_MIN("Smart (20 min)", 20 * 60_000L),
+    NO_COOLDOWN("Instant (0s)", 0L),
+    ONCE_20_MIN("20 min", 20 * 60_000L),
     ONCE_1_HOUR("1 Hour", 60 * 60_000L),
-    ONCE_PER_BOOT("Once per Boot", Long.MAX_VALUE / 4),
-    ALWAYS_12S("Always (12 sec)", 12_000L)
+    ONCE_PER_BOOT("Once per Boot", Long.MAX_VALUE / 4)
 }
 
 enum class BuiltInVoicePack(val label: String, val subtitle: String, val rawResName: String) {
@@ -96,6 +105,26 @@ enum class VoiceLanguage(val label: String, val tag: String) {
     HI_IN("Hindi (हिन्दी)", "hi-IN")
 }
 
+enum class QuickTileAction(val label: String) {
+    VIDEOS("Videos"),
+    MUSIC("Music"),
+    PHONE("Phone"),
+    BLUETOOTH("Bluetooth"),
+    LIGHT("Light / Night"),
+    ALL_APPS("All apps"),
+    MAPS("Maps"),
+    VOICE("Welcome Voice"),
+    SETTINGS("Settings"),
+    CUSTOM_APP("Custom App")
+}
+
+data class QuickTileConfig(
+    val slot: Int,
+    val label: String,
+    val action: QuickTileAction,
+    val packageName: String? = null
+)
+
 data class VoicePreset(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
@@ -114,10 +143,13 @@ data class LauncherSettings(
     val overspeedThreshold: Int = 100,
     val use24HourClock: Boolean = false,
     val pinnedApps: List<String> = emptyList(),
-    // Night dimmer overlay for comfortable night highway driving
-    val autoDimNight: Boolean = true,
-    val nightDimmerLevel: Float = 0.0f, // 0f..0.65f manual override or active dim
-    // Live Weather & AQI (auto-fetched via Open-Meteo, cached offline)
+    // Editable 6-tile quick menu grid
+    val quickTiles: List<QuickTileConfig> = defaultQuickTiles(),
+    // Brightness & Night Dimmer (full 100% brightness ON by default, auto-dim OFF!)
+    val forceFullBrightness: Boolean = true,
+    val autoDimNight: Boolean = false,
+    val nightDimmerLevel: Float = 0.0f,
+    // Live Weather & AQI (Open-Meteo)
     val aqiValue: Int = 62,
     val aqiLabel: String = "AQI Moderate",
     val weatherTempC: Int = 21,
@@ -130,14 +162,14 @@ data class LauncherSettings(
     val pucExpiryMs: Long = defaultFutureMs(18),
     val workDestination: String = "Work",
     val homeDestination: String = "Home",
-    // Demo Drive mode (moved inside Settings -> Speed & Dash!)
+    // Demo Drive mode (inside Settings -> Speed & Dash)
     val demoDriveActive: Boolean = false,
-    // Studio Voice Pack settings
+    // Studio Voice Pack settings (default: ONLY play after Screen Off -> On!)
     val voiceEnabled: Boolean = true,
     val voicePack: BuiltInVoicePack = BuiltInVoicePack.EXECUTIVE,
     val voiceMessage: String = "Welcome to Swift Dzire. Please fasten your seat belt and drive safely. Have a wonderful journey!",
-    val voiceTriggerMode: VoiceTriggerMode = VoiceTriggerMode.SCREEN_ON,
-    val voiceCooldown: VoiceCooldown = VoiceCooldown.ONCE_20_MIN,
+    val voiceTriggerMode: VoiceTriggerMode = VoiceTriggerMode.SCREEN_OFF_THEN_ON,
+    val voiceCooldown: VoiceCooldown = VoiceCooldown.NO_COOLDOWN,
     val voiceLanguage: VoiceLanguage = VoiceLanguage.EN_IN,
     val voiceRate: Float = 0.95f,
     val voicePitch: Float = 0.95f,
@@ -169,6 +201,15 @@ data class LauncherSettings(
     }
 
     companion object {
+        fun defaultQuickTiles(): List<QuickTileConfig> = listOf(
+            QuickTileConfig(0, "Videos", QuickTileAction.VIDEOS),
+            QuickTileConfig(1, "Music", QuickTileAction.MUSIC),
+            QuickTileConfig(2, "Phone", QuickTileAction.PHONE),
+            QuickTileConfig(3, "Bluetooth", QuickTileAction.BLUETOOTH),
+            QuickTileConfig(4, "Light", QuickTileAction.LIGHT),
+            QuickTileConfig(5, "All apps", QuickTileAction.ALL_APPS)
+        )
+
         fun defaultFutureMs(days: Int): Long {
             return System.currentTimeMillis() + TimeUnit.DAYS.toMillis(days.toLong())
         }
@@ -214,14 +255,34 @@ class LauncherPreferences(context: Context) {
     private val _maxSpeedKmh = MutableStateFlow(prefs.getFloat(KEY_MAX_SPEED_KMH, 0f))
     val maxSpeedKmh: StateFlow<Float> = _maxSpeedKmh.asStateFlow()
 
-    // In-memory session flag for ONCE_PER_BOOT cooldown
     @Volatile
     var spokenThisProcess: Boolean = false
+
+    /**
+     * Exact Screen-Off → Screen-On state flag!
+     * Set TRUE on ACTION_SCREEN_OFF (or fresh boot).
+     * Consumed (reset FALSE) the moment the welcome voice plays on ACTION_SCREEN_ON.
+     */
+    fun isPendingScreenOnVoice(): Boolean = prefs.getBoolean(KEY_PENDING_SCREEN_ON_VOICE, true)
+
+    fun setPendingScreenOnVoice(pending: Boolean) {
+        prefs.edit().putBoolean(KEY_PENDING_SCREEN_ON_VOICE, pending).apply()
+    }
 
     fun update(transform: (LauncherSettings) -> LauncherSettings) {
         val next = transform(_settings.value)
         _settings.value = next
         save(next)
+    }
+
+    fun updateQuickTile(slot: Int, newConfig: QuickTileConfig) {
+        update { s ->
+            val updated = s.quickTiles.toMutableList()
+            val idx = updated.indexOfFirst { it.slot == slot }
+            if (idx >= 0) updated[idx] = newConfig else updated.add(newConfig)
+            updated.sortBy { it.slot }
+            s.copy(quickTiles = updated.take(6))
+        }
     }
 
     fun saveLastCoords(lat: Double, lon: Double) {
@@ -286,9 +347,6 @@ class LauncherPreferences(context: Context) {
         val pinnedRaw = prefs.getString(KEY_PINNED_APPS, "") ?: ""
         val pinned = pinnedRaw.split(",").filter { it.isNotBlank() }
 
-        val defaultIns = LauncherSettings.defaultFutureMs(42)
-        val defaultPuc = LauncherSettings.defaultFutureMs(18)
-
         return LauncherSettings(
             themeMode = enumOrDefault(prefs.getString(KEY_THEME_MODE, null), ThemeMode.DARK),
             accentPreset = enumOrDefault(prefs.getString(KEY_ACCENT, null), AccentPreset.CHAMPAGNE),
@@ -300,7 +358,9 @@ class LauncherPreferences(context: Context) {
             overspeedThreshold = prefs.getInt(KEY_OVERSPEED, 100),
             use24HourClock = prefs.getBoolean(KEY_24H_CLOCK, false),
             pinnedApps = pinned,
-            autoDimNight = prefs.getBoolean(KEY_AUTO_DIM, true),
+            quickTiles = decodeQuickTiles(prefs.getString(KEY_QUICK_TILES, null)) ?: LauncherSettings.defaultQuickTiles(),
+            forceFullBrightness = prefs.getBoolean(KEY_FULL_BRIGHTNESS, true),
+            autoDimNight = prefs.getBoolean(KEY_AUTO_DIM, false),
             nightDimmerLevel = prefs.getFloat(KEY_DIM_LEVEL, 0f),
             aqiValue = prefs.getInt(KEY_AQI_VAL, 62),
             aqiLabel = prefs.getString(KEY_AQI_LBL, "AQI Moderate") ?: "AQI Moderate",
@@ -309,8 +369,8 @@ class LauncherPreferences(context: Context) {
             weatherCode = prefs.getInt(KEY_WEATHER_CODE, 0),
             weatherIsLive = prefs.getBoolean(KEY_WEATHER_LIVE, false),
             weatherLastUpdatedMs = prefs.getLong(KEY_WEATHER_UPDATED, 0L),
-            insuranceExpiryMs = prefs.getLong(KEY_INSURANCE_MS, defaultIns),
-            pucExpiryMs = prefs.getLong(KEY_PUC_MS, defaultPuc),
+            insuranceExpiryMs = prefs.getLong(KEY_INSURANCE_MS, LauncherSettings.defaultFutureMs(42)),
+            pucExpiryMs = prefs.getLong(KEY_PUC_MS, LauncherSettings.defaultFutureMs(18)),
             workDestination = prefs.getString(KEY_WORK_DEST, "Work") ?: "Work",
             homeDestination = prefs.getString(KEY_HOME_DEST, "Home") ?: "Home",
             demoDriveActive = false,
@@ -320,8 +380,8 @@ class LauncherPreferences(context: Context) {
                 KEY_VOICE_MESSAGE,
                 "Welcome to Swift Dzire. Please fasten your seat belt and drive safely. Have a wonderful journey!"
             ) ?: "Welcome to Swift Dzire. Please fasten your seat belt and drive safely. Have a wonderful journey!",
-            voiceTriggerMode = enumOrDefault(prefs.getString(KEY_VOICE_TRIGGER, null), VoiceTriggerMode.SCREEN_ON),
-            voiceCooldown = enumOrDefault(prefs.getString(KEY_VOICE_COOLDOWN, null), VoiceCooldown.ONCE_20_MIN),
+            voiceTriggerMode = enumOrDefault(prefs.getString(KEY_VOICE_TRIGGER, null), VoiceTriggerMode.SCREEN_OFF_THEN_ON),
+            voiceCooldown = enumOrDefault(prefs.getString(KEY_VOICE_COOLDOWN, null), VoiceCooldown.NO_COOLDOWN),
             voiceLanguage = enumOrDefault(prefs.getString(KEY_VOICE_LANG, null), VoiceLanguage.EN_IN),
             voiceRate = prefs.getFloat(KEY_VOICE_RATE, 0.95f),
             voicePitch = prefs.getFloat(KEY_VOICE_PITCH, 0.95f),
@@ -346,6 +406,8 @@ class LauncherPreferences(context: Context) {
             .putInt(KEY_OVERSPEED, s.overspeedThreshold)
             .putBoolean(KEY_24H_CLOCK, s.use24HourClock)
             .putString(KEY_PINNED_APPS, s.pinnedApps.joinToString(","))
+            .putString(KEY_QUICK_TILES, encodeQuickTiles(s.quickTiles))
+            .putBoolean(KEY_FULL_BRIGHTNESS, s.forceFullBrightness)
             .putBoolean(KEY_AUTO_DIM, s.autoDimNight)
             .putFloat(KEY_DIM_LEVEL, s.nightDimmerLevel)
             .putInt(KEY_AQI_VAL, s.aqiValue)
@@ -374,6 +436,42 @@ class LauncherPreferences(context: Context) {
             .putBoolean(KEY_VOICE_WAKE_SERVICE, s.voiceWakeServiceEnabled)
             .putString(KEY_VOICE_PRESETS, encodePresets(s.voicePresets))
             .apply()
+    }
+
+    private fun encodeQuickTiles(tiles: List<QuickTileConfig>): String {
+        val arr = JSONArray()
+        tiles.forEach { t ->
+            arr.put(
+                JSONObject()
+                    .put("slot", t.slot)
+                    .put("label", t.label)
+                    .put("action", t.action.name)
+                    .put("packageName", t.packageName ?: "")
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodeQuickTiles(raw: String?): List<QuickTileConfig>? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching {
+            val arr = JSONArray(raw)
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val pkg = obj.optString("packageName", "").ifBlank { null }
+                    add(
+                        QuickTileConfig(
+                            slot = obj.optInt("slot", i),
+                            label = obj.optString("label", "App"),
+                            action = enumOrDefault(obj.optString("action", null), QuickTileAction.ALL_APPS),
+                            packageName = pkg
+                        )
+                    )
+                }
+            }.sortedBy { it.slot }
+            if (list.size == 6) list else null
+        }.getOrNull()
     }
 
     private fun encodePresets(presets: List<VoicePreset>): String {
@@ -426,11 +524,14 @@ class LauncherPreferences(context: Context) {
         private const val KEY_OVERSPEED = "overspeed"
         private const val KEY_24H_CLOCK = "clock_24h"
         private const val KEY_PINNED_APPS = "pinned_apps"
+        private const val KEY_QUICK_TILES = "quick_tiles"
+        private const val KEY_FULL_BRIGHTNESS = "full_brightness"
         private const val KEY_AUTO_DIM = "auto_dim"
         private const val KEY_DIM_LEVEL = "dim_level"
         private const val KEY_TRIP_METERS = "trip_meters"
         private const val KEY_MAX_SPEED_KMH = "max_speed_kmh"
         private const val KEY_LAST_SPOKEN = "last_spoken"
+        private const val KEY_PENDING_SCREEN_ON_VOICE = "pending_screen_on_voice"
         private const val KEY_LAST_LAT = "last_lat"
         private const val KEY_LAST_LON = "last_lon"
 

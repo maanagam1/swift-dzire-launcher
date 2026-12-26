@@ -109,6 +109,7 @@ fun SettingsOverlay(
     onOpenMediaAccess: () -> Unit,
     onOpenTtsSettings: () -> Unit,
     onToggleWakeService: (Boolean) -> Unit,
+    onEditQuickTile: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalDriveDeckColors.current
@@ -232,7 +233,8 @@ fun SettingsOverlay(
                     SettingsTab.APPEARANCE -> AppearanceTab(
                         settings = settings,
                         onUpdateSettings = onUpdateSettings,
-                        onPickCustomWallpaper = onPickCustomWallpaper
+                        onPickCustomWallpaper = onPickCustomWallpaper,
+                        onEditQuickTile = onEditQuickTile
                     )
 
                     SettingsTab.DASHBOARD -> DashboardTab(
@@ -641,7 +643,8 @@ private fun VoicePackTab(
 private fun AppearanceTab(
     settings: LauncherSettings,
     onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
-    onPickCustomWallpaper: () -> Unit
+    onPickCustomWallpaper: () -> Unit,
+    onEditQuickTile: (Int) -> Unit
 ) {
     val colors = LocalDriveDeckColors.current
 
@@ -740,7 +743,23 @@ private fun AppearanceTab(
     }
 
     SettingsCard {
-        Text("Night Highway Screen Dimmer", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text("Screen Brightness & Night Dimmer", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Full Screen Brightness (100%)", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Keeps car display bright & sharp in sunlight", color = colors.textMuted, fontSize = 11.sp)
+            }
+            Switch(
+                checked = settings.forceFullBrightness,
+                onCheckedChange = { onUpdateSettings { s -> s.copy(forceFullBrightness = it) } },
+                colors = SwitchDefaults.colors(checkedTrackColor = colors.accent)
+            )
+        }
         Spacer(modifier = Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -749,7 +768,7 @@ private fun AppearanceTab(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("Auto Dim (7 PM – 6 AM)", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text("Soft dark tint reduces glare on highway night drives", color = colors.textMuted, fontSize = 11.sp)
+                Text("Off by default — turn on only if night glare bothers you", color = colors.textMuted, fontSize = 11.sp)
             }
             Switch(
                 checked = settings.autoDimNight,
@@ -766,6 +785,34 @@ private fun AppearanceTab(
             steps = 0,
             onValueChange = { v -> onUpdateSettings { it.copy(nightDimmerLevel = v) } }
         )
+    }
+
+    SettingsCard {
+        Text("Edit Quick Menu Apps (6 Tiles)", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text("Tap any tile below (or long-press it on Home screen) to change its app or name", color = colors.textMuted, fontSize = 11.sp)
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            settings.quickTiles.sortedBy { it.slot }.forEach { tile ->
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.trackBg)
+                        .border(1.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .clickable { onEditQuickTile(tile.slot) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "#${tile.slot + 1} ${tile.label}",
+                        color = colors.accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
     }
 
     SettingsCard {
@@ -1005,6 +1052,20 @@ private fun SystemTab(
         highlight = false,
         onClick = onOpenTtsSettings
     )
+
+    SettingsCard {
+        Text("Purana Launcher Band Kaise Karein (Car Screen Guide)", color = colors.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "1) Upar 'Choose' button tap karke DriveDeck ko 'Always' select karein.\n" +
+                "2) Agar purana launcher phir bhi aaye (TS7/TS10/FY Android stereos):\n" +
+                "   • Android Settings → Apps → Default Apps → Home App → DriveDeck.\n" +
+                "   • Ya Car Settings → Factory / Launcher → purane Launcher ko off/replace karein.",
+            color = colors.textSecondary,
+            fontSize = 11.sp,
+            lineHeight = 16.sp
+        )
+    }
 }
 
 @Composable

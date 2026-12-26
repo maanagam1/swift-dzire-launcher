@@ -140,18 +140,44 @@ class VoicePackManager(
             .trim()
     }
 
+    /**
+     * Call whenever the car display turns OFF (ACTION_SCREEN_OFF).
+     * Stops any ongoing voice immediately and arms the flag so the NEXT screen-on ALWAYS speaks!
+     */
+    fun onScreenTurnedOff() {
+        stopSpeaking()
+        preferences.setPendingScreenOnVoice(true)
+    }
+
     fun triggerGreeting(reason: TriggerReason) {
         val settings = preferences.settings.value
         if (!settings.voiceEnabled) return
 
-        val shouldTrigger = when (settings.voiceTriggerMode) {
-            VoiceTriggerMode.BOOT_ONLY -> reason == TriggerReason.BOOT
-            VoiceTriggerMode.SCREEN_ON -> reason == TriggerReason.SCREEN_ON || reason == TriggerReason.BOOT
-            VoiceTriggerMode.EVERY_OPEN -> reason == TriggerReason.LAUNCHER_OPEN ||
-                reason == TriggerReason.SCREEN_ON ||
-                reason == TriggerReason.BOOT
+        when (settings.voiceTriggerMode) {
+            VoiceTriggerMode.SCREEN_OFF_THEN_ON -> {
+                // Only play when armed by a real SCREEN_OFF (or fresh BOOT)!
+                if (reason == TriggerReason.BOOT) {
+                    preferences.setPendingScreenOnVoice(false)
+                    preferences.markLastSpoken(System.currentTimeMillis())
+                    scheduleSpeak(settings, delayMs = settings.voiceDelaySeconds * 1000L)
+                } else if (reason == TriggerReason.SCREEN_ON && preferences.isPendingScreenOnVoice()) {
+                    // Consume flag immediately so it will NOT replay again until next SCREEN_OFF!
+                    preferences.setPendingScreenOnVoice(false)
+                    preferences.markLastSpoken(System.currentTimeMillis())
+                    scheduleSpeak(settings, delayMs = settings.voiceDelaySeconds * 1000L)
+                }
+                return
+            }
+            VoiceTriggerMode.BOOT_ONLY -> {
+                if (reason != TriggerReason.BOOT) return
+            }
+            VoiceTriggerMode.EVERY_OPEN -> {
+                if (reason != TriggerReason.LAUNCHER_OPEN &&
+                    reason != TriggerReason.SCREEN_ON &&
+                    reason != TriggerReason.BOOT
+                ) return
+            }
         }
-        if (!shouldTrigger) return
 
         val now = System.currentTimeMillis()
         when (settings.voiceCooldown) {
@@ -159,8 +185,8 @@ class VoicePackManager(
                 if (reason != TriggerReason.BOOT && preferences.spokenThisProcess) return
             }
             else -> {
-                val cooldownMs = if (reason == TriggerReason.BOOT) 10_000L else settings.voiceCooldown.cooldownMs
-                if (now - preferences.getLastSpoken() < cooldownMs) return
+                val cooldownMs = if (reason == TriggerReason.BOOT) 0L else settings.voiceCooldown.cooldownMs
+                if (cooldownMs > 0L && now - preferences.getLastSpoken() < cooldownMs) return
             }
         }
 

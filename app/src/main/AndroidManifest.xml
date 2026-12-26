@@ -32,6 +32,14 @@
         </intent>
     </queries>
 
+    <supports-screens
+        android:anyDensity="true"
+        android:smallScreens="true"
+        android:normalScreens="true"
+        android:largeScreens="true"
+        android:xlargeScreens="true"
+        android:resizeable="true" />
+
     <uses-feature
         android:name="android.hardware.location.gps"
         android:required="false" />
@@ -39,6 +47,7 @@
     <application
         android:name=".DriveDeckApp"
         android:allowBackup="true"
+        android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

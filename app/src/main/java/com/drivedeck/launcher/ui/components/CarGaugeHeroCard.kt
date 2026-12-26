@@ -262,9 +262,9 @@ fun CarGaugeHeroCard(
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val center = Offset(size.width / 2f, size.height * 0.60f)
                     val outerRadius = size.minDimension * 0.49f
-                    val ringCount = 5
-                    val ringSpacing = size.minDimension * 0.028f
-                    val dotCount = 48
+                    val ringCount = 4
+                    val ringSpacing = size.minDimension * 0.036f
+                    val dotCount = 38
                     val startAngle = 152f
                     val sweepTotal = 236f
 
@@ -281,18 +281,18 @@ fun CarGaugeHeroCard(
                             val x = center.x + r * cosA
                             val y = center.y + r * sinA
                             val dotColor = if (lit) {
-                                val brightness = 0.78f + (1f - ring.toFloat() / ringCount) * 0.22f
+                                val brightness = 0.84f + (1f - ring.toFloat() / ringCount) * 0.16f
                                 if (overspeed) {
-                                    Color(0xFFFF4D52).copy(alpha = (brightness * dangerPulse).coerceIn(0.4f, 1f))
+                                    Color(0xFFFF4D52).copy(alpha = (brightness * dangerPulse).coerceIn(0.45f, 1f))
                                 } else {
                                     colors.rubyGauge.copy(alpha = brightness)
                                 }
                             } else {
-                                colors.trackBg.copy(alpha = 0.68f)
+                                colors.trackBg.copy(alpha = 0.72f)
                             }
                             drawCircle(
                                 color = dotColor,
-                                radius = size.minDimension * 0.0095f,
+                                radius = (size.minDimension * 0.013f).coerceAtLeast(2.4.dp.toPx()),
                                 center = Offset(x, y)
                             )
                         }

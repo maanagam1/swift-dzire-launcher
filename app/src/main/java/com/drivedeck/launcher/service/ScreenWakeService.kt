@@ -18,8 +18,9 @@ import com.drivedeck.launcher.MainActivity
 import com.drivedeck.launcher.R
 
 /**
- * Lightweight background listener that catches Intent.ACTION_SCREEN_ON even when
- * another app (e.g. Google Maps) was open before the car screen turned off.
+ * Listens for BOTH ACTION_SCREEN_OFF and ACTION_SCREEN_ON even when another app
+ * (e.g. Google Maps) is open, so the welcome voice plays strictly after a real
+ * screen-off → screen-on cycle!
  */
 class ScreenWakeService : Service() {
 
@@ -27,9 +28,11 @@ class ScreenWakeService : Service() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_ON) {
-                val app = applicationContext as? DriveDeckApp ?: return
-                app.voicePackManager.triggerGreeting(VoicePackManager.TriggerReason.SCREEN_ON)
+            val app = applicationContext as? DriveDeckApp ?: return
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> app.voicePackManager.onScreenTurnedOff()
+                Intent.ACTION_SCREEN_ON,
+                Intent.ACTION_USER_PRESENT -> app.voicePackManager.triggerGreeting(VoicePackManager.TriggerReason.SCREEN_ON)
             }
         }
     }
@@ -39,20 +42,14 @@ class ScreenWakeService : Service() {
         createChannelIfNeeded()
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
         registerScreenReceiver()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        return START_STICKY
-    }
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
         if (screenReceiverRegistered) {
@@ -66,7 +63,11 @@ class ScreenWakeService : Service() {
 
     private fun registerScreenReceiver() {
         if (screenReceiverRegistered) return
-        val filter = IntentFilter(Intent.ACTION_SCREEN_ON)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
         registerReceiver(screenReceiver, filter)
         screenReceiverRegistered = true
     }
@@ -91,9 +92,7 @@ class ScreenWakeService : Service() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pi = PendingIntent.getActivity(
-            this,
-            0,
-            openIntent,
+            this, 0, openIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -114,18 +113,13 @@ class ScreenWakeService : Service() {
         fun start(context: Context) {
             val intent = Intent(context, ScreenWakeService::class.java)
             runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
-                } else {
-                    context.startService(intent)
-                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
+                else context.startService(intent)
             }
         }
 
         fun stop(context: Context) {
-            runCatching {
-                context.stopService(Intent(context, ScreenWakeService::class.java))
-            }
+            runCatching { context.stopService(Intent(context, ScreenWakeService::class.java)) }
         }
     }
 }
