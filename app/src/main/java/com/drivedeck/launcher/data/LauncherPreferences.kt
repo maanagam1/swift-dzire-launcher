@@ -71,6 +71,16 @@ enum class VoiceCooldown(val label: String, val cooldownMs: Long) {
 }
 
 enum class BuiltInVoicePack(val label: String, val subtitle: String, val rawResName: String) {
+    SCORPIO_VMS(
+        "Scorpio VMS Style (Swift Dream)",
+        "Classic Scorpio-style calm authoritative voice + OEM 3-note chime",
+        "welcome_swift_dzire_vms_classic"
+    ),
+    SCORPIO_ROYAL(
+        "Scorpio Bass Royal (Swift Dream)",
+        "Dramatic bass drop + deep studio voice + royal turbine sweep",
+        "welcome_swift_dzire_scorpio_royal"
+    ),
     EXECUTIVE(
         "Executive Male + SFX",
         "Warm luxury studio voice + ignition chime & seatbelt ping",
@@ -173,8 +183,8 @@ data class LauncherSettings(
     val btAlertEnabled: Boolean = true,
     val overspeedAlertEnabled: Boolean = true,
     val reminderAlertEnabled: Boolean = true,
-    val voicePack: BuiltInVoicePack = BuiltInVoicePack.EXECUTIVE,
-    val voiceMessage: String = "Welcome to Swift Dzire. Please fasten your seat belt and drive safely. Have a wonderful journey!",
+    val voicePack: BuiltInVoicePack = BuiltInVoicePack.SCORPIO_VMS,
+    val voiceMessage: String = "Welcome to Swift Dzire, your dream car. Your car is powerful and elegant, so please drive carefully. Fasten your seat belt and enjoy your journey!",
     val voiceTriggerMode: VoiceTriggerMode = VoiceTriggerMode.SCREEN_OFF_THEN_ON,
     val voiceCooldown: VoiceCooldown = VoiceCooldown.NO_COOLDOWN,
     val voiceLanguage: VoiceLanguage = VoiceLanguage.EN_IN,
@@ -227,6 +237,12 @@ data class LauncherSettings(
         }
 
         fun defaultPresets(): List<VoicePreset> = listOf(
+            VoicePreset(
+                id = "swift_dzire_dream",
+                name = "Swift Dzire Dream (Scorpio Style)",
+                message = "Welcome to Swift Dzire, your dream car. Your car is powerful and elegant, so please drive carefully. Fasten your seat belt and enjoy your journey!",
+                languageTag = "en-IN"
+            ),
             VoicePreset(
                 id = "swift_dzire",
                 name = "Swift Dzire Welcome",
@@ -389,11 +405,23 @@ class LauncherPreferences(context: Context) {
             btAlertEnabled = prefs.getBoolean(KEY_BT_ALERT, true),
             overspeedAlertEnabled = prefs.getBoolean(KEY_OVERSPEED_ALERT, true),
             reminderAlertEnabled = prefs.getBoolean(KEY_REMINDER_ALERT, true),
-            voicePack = enumOrDefault(prefs.getString(KEY_VOICE_PACK, null), BuiltInVoicePack.EXECUTIVE),
+            voicePack = if (!prefs.getBoolean(KEY_MIGRATED_V150_VMS, false)) {
+                prefs.edit()
+                    .putBoolean(KEY_MIGRATED_V150_VMS, true)
+                    .putString(KEY_VOICE_PACK, BuiltInVoicePack.SCORPIO_VMS.name)
+                    .putString(
+                        KEY_VOICE_MESSAGE,
+                        "Welcome to Swift Dzire, your dream car. Your car is powerful and elegant, so please drive carefully. Fasten your seat belt and enjoy your journey!"
+                    )
+                    .apply()
+                BuiltInVoicePack.SCORPIO_VMS
+            } else {
+                enumOrDefault(prefs.getString(KEY_VOICE_PACK, null), BuiltInVoicePack.SCORPIO_VMS)
+            },
             voiceMessage = prefs.getString(
                 KEY_VOICE_MESSAGE,
-                "Welcome to Swift Dzire. Please fasten your seat belt and drive safely. Have a wonderful journey!"
-            ) ?: "Welcome to Swift Dzire. Please fasten your seat belt and drive safely. Have a wonderful journey!",
+                "Welcome to Swift Dzire, your dream car. Your car is powerful and elegant, so please drive carefully. Fasten your seat belt and enjoy your journey!"
+            ) ?: "Welcome to Swift Dzire, your dream car. Your car is powerful and elegant, so please drive carefully. Fasten your seat belt and enjoy your journey!",
             voiceTriggerMode = enumOrDefault(prefs.getString(KEY_VOICE_TRIGGER, null), VoiceTriggerMode.SCREEN_OFF_THEN_ON),
             voiceCooldown = enumOrDefault(prefs.getString(KEY_VOICE_COOLDOWN, null), VoiceCooldown.NO_COOLDOWN),
             voiceLanguage = enumOrDefault(prefs.getString(KEY_VOICE_LANG, null), VoiceLanguage.EN_IN),
@@ -583,6 +611,7 @@ class LauncherPreferences(context: Context) {
         private const val KEY_REMINDER_ALERT = "reminder_alert"
         private const val KEY_LAST_REMINDER_DAY = "last_reminder_day"
         private const val KEY_VOICE_PACK = "voice_pack"
+        private const val KEY_MIGRATED_V150_VMS = "migrated_v150_vms"
         private const val KEY_VOICE_MESSAGE = "voice_message"
         private const val KEY_VOICE_TRIGGER = "voice_trigger"
         private const val KEY_VOICE_COOLDOWN = "voice_cooldown"

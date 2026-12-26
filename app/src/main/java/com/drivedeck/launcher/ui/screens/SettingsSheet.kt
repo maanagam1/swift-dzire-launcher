@@ -357,7 +357,7 @@ private fun VoicePackTab(
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
-        ToggleRow("Time-Based Greeting (Morning / Evening / Night)", "Auto-picks matching Executive Male voice pack", settings.useTimeBasedGreeting) {
+        ToggleRow("Time-Based Greeting (Morning / Evening / Night)", "Applies when Executive Male + SFX pack is selected", settings.useTimeBasedGreeting) {
             onUpdateSettings { s -> s.copy(useTimeBasedGreeting = it) }
         }
         ToggleRow("Luxury UI Button Click SFX", "Soft cabin tick sound on dashboard taps", settings.uiClickSfxEnabled) {
@@ -383,7 +383,11 @@ private fun VoicePackTab(
             fontSize = 14.sp
         )
         Text(
-            text = "\"Welcome to Swift Dzire. Please fasten your seat belt and drive safely. Have a wonderful journey!\"",
+            text = if (settings.voicePack == BuiltInVoicePack.SCORPIO_VMS || settings.voicePack == BuiltInVoicePack.SCORPIO_ROYAL) {
+                "\"Welcome to Swift Dzire, your dream car. Your car is powerful and elegant, so please drive carefully. Fasten your seat belt and enjoy your journey!\""
+            } else {
+                "\"Welcome to Swift Dzire. Please fasten your seat belt and drive safely. Have a wonderful journey!\""
+            },
             color = colors.textSecondary,
             fontSize = 12.sp
         )
