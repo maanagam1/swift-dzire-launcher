@@ -20,7 +20,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -45,7 +44,6 @@ class MainActivity : ComponentActivity() {
     private val installedAppsFlow = MutableStateFlow<List<AppInfo>>(emptyList())
     private val showDrawerState = mutableStateOf(false)
     private val showSettingsState = mutableStateOf(false)
-    private val showLogFuelState = mutableStateOf(false)
     private val showEditStatsState = mutableStateOf(false)
     private val isMutedState = mutableStateOf(false)
     private val settingsTabState = mutableStateOf(SettingsTab.VOICE_PACK)
@@ -132,6 +130,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by app.preferences.settings.collectAsState()
             val gpsState by app.gpsSpeedManager.state.collectAsState()
+            val tripMeters by app.preferences.tripMeters.collectAsState()
+            val maxSpeedKmh by app.preferences.maxSpeedKmh.collectAsState()
             val mediaState by MediaControllerBridge.state.collectAsState()
             val installedApps by installedAppsFlow.collectAsState()
             val ttsStatus by app.voicePackManager.status.collectAsState()
@@ -140,7 +140,6 @@ class MainActivity : ComponentActivity() {
 
             val showDrawer by showDrawerState
             val showSettings by showSettingsState
-            val showLogFuel by showLogFuelState
             val showEditStats by showEditStatsState
             val isMuted by isMutedState
             val initialTab by settingsTabState
@@ -149,10 +148,9 @@ class MainActivity : ComponentActivity() {
                 app.voicePackManager.resolveTemplate(settings.voiceMessage)
             }
 
-            BackHandler(enabled = showDrawer || showSettings || showLogFuel || showEditStats) {
+            BackHandler(enabled = showDrawer || showSettings || showEditStats) {
                 showDrawerState.value = false
                 showSettingsState.value = false
-                showLogFuelState.value = false
                 showEditStatsState.value = false
             }
 
@@ -160,6 +158,8 @@ class MainActivity : ComponentActivity() {
                 HomeScreen(
                     settings = settings,
                     gpsState = gpsState,
+                    tripMeters = tripMeters,
+                    maxSpeedKmh = maxSpeedKmh,
                     mediaState = mediaState,
                     isMuted = isMuted,
                     installedApps = installedApps,
@@ -169,7 +169,6 @@ class MainActivity : ComponentActivity() {
                     previewResolvedText = previewText,
                     showDrawer = showDrawer,
                     showSettings = showSettings,
-                    showLogFuel = showLogFuel,
                     showEditStats = showEditStats,
                     initialSettingsTab = initialTab,
                     onSetShowDrawer = { showDrawerState.value = it },
@@ -178,20 +177,14 @@ class MainActivity : ComponentActivity() {
                         showSettingsState.value = true
                     },
                     onCloseSettings = { showSettingsState.value = false },
-                    onSetShowLogFuel = { showLogFuelState.value = it },
                     onSetShowEditStats = { showEditStatsState.value = it },
-                    onLogFuelFill = { litres, amount, odo, dateLabel ->
-                        app.preferences.logFuelFill(litres, amount, odo, dateLabel)
-                    },
-                    onSaveVehicleStats = { range, mileage, cost, service, insurance, work, home ->
+                    onSaveVehicleStats = { insurance, aqi, temp, cond, work, home ->
                         app.preferences.update {
                             it.copy(
-                                fuelRangeKm = range,
-                                fuelPercent = (range / 620f).coerceIn(0.08f, 1.0f),
-                                mileageKmpl = mileage,
-                                fuelCostMonth = cost,
-                                serviceDueKm = service,
                                 insuranceLabel = insurance,
+                                aqiValue = aqi,
+                                weatherTempC = temp,
+                                weatherCondition = cond,
                                 workDestination = work,
                                 homeDestination = home
                             )
@@ -212,6 +205,7 @@ class MainActivity : ComponentActivity() {
                     onNavigateToDestination = { query -> openGoogleMapsQuery(query) },
                     onOpenVideos = { openVideosApp() },
                     onOpenMusicApp = { openMusicApp() },
+                    onOpenPhone = { openPhoneDialer() },
                     onOpenBluetooth = { openBluetoothSettings() },
                     onToggleLightMode = {
                         app.preferences.update { sNow ->
@@ -263,7 +257,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         showDrawerState.value = false
         showSettingsState.value = false
-        showLogFuelState.value = false
         showEditStatsState.value = false
     }
 
@@ -322,10 +315,8 @@ class MainActivity : ComponentActivity() {
             startActivity(mapsIntent)
             true
         }.getOrDefault(false)
-        if (!opened) {
-            if (!app.appRepository.launchNavigationApp()) {
-                showDrawerState.value = true
-            }
+        if (!opened && !app.appRepository.launchNavigationApp()) {
+            showDrawerState.value = true
         }
     }
 
@@ -352,6 +343,14 @@ class MainActivity : ComponentActivity() {
         if (candidates.none { app.appRepository.launchByPackage(it) }) {
             showDrawerState.value = true
         }
+    }
+
+    private fun openPhoneDialer() {
+        val opened = runCatching {
+            startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        }.getOrDefault(false)
+        if (!opened) showDrawerState.value = true
     }
 
     private fun openBluetoothSettings() {
@@ -393,9 +392,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openNotificationListenerSettings() {
-        runCatching {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }
+        runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
     }
 
     private fun openTtsSystemSettings() {

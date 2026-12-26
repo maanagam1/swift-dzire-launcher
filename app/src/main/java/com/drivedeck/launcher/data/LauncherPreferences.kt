@@ -86,14 +86,6 @@ data class VoicePreset(
     val languageTag: String = "en-IN"
 )
 
-data class FuelLogEntry(
-    val id: String = UUID.randomUUID().toString(),
-    val dateLabel: String,
-    val litres: Float,
-    val amountInr: Int,
-    val odometerKm: Int
-)
-
 data class LauncherSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val accentPreset: AccentPreset = AccentPreset.CHAMPAGNE,
@@ -104,14 +96,10 @@ data class LauncherSettings(
     val overspeedThreshold: Int = 100,
     val use24HourClock: Boolean = false,
     val pinnedApps: List<String> = emptyList(),
-    // Luxury dashboard telemetry (Swift Dzire defaults, editable in-app)
-    val gaugeShowSpeed: Boolean = false,
+    // Live gauge & dashboard settings
+    val gaugeShowSpeed: Boolean = true,
     val fuelRangeKm: Int = 387,
     val fuelPercent: Float = 0.68f,
-    val mileageKmpl: Float = 18.4f,
-    val fuelCostMonth: Int = 4250,
-    val serviceDueKm: Int = 2400,
-    val lastFuelLabel: String = "Last filled 3 days ago",
     val insuranceLabel: String = "Expires in 12 days",
     val aqiValue: Int = 62,
     val aqiLabel: String = "AQI moderate",
@@ -119,8 +107,7 @@ data class LauncherSettings(
     val weatherCondition: String = "Clear",
     val workDestination: String = "Work",
     val homeDestination: String = "Home",
-    val fuelLogs: List<FuelLogEntry> = defaultFuelLogs(),
-    // Studio Voice Pack settings (default: real pre-rendered male studio voice + SFX!)
+    // Studio Voice Pack settings
     val voiceEnabled: Boolean = true,
     val voicePack: BuiltInVoicePack = BuiltInVoicePack.EXECUTIVE,
     val voiceMessage: String = "Welcome to Swift Dzire. Please fasten your seat belt and drive safely. Have a wonderful journey!",
@@ -147,11 +134,6 @@ data class LauncherSettings(
     }
 
     companion object {
-        fun defaultFuelLogs(): List<FuelLogEntry> = listOf(
-            FuelLogEntry(id = "log_1", dateLabel = "23 Dec", litres = 22.5f, amountInr = 2200, odometerKm = 28410),
-            FuelLogEntry(id = "log_2", dateLabel = "11 Dec", litres = 21.0f, amountInr = 2050, odometerKm = 27996)
-        )
-
         fun defaultPresets(): List<VoicePreset> = listOf(
             VoicePreset(
                 id = "swift_dzire",
@@ -192,26 +174,6 @@ class LauncherPreferences(context: Context) {
         val next = transform(_settings.value)
         _settings.value = next
         save(next)
-    }
-
-    fun logFuelFill(litres: Float, amountInr: Int, odometerKm: Int, dateLabel: String) {
-        val entry = FuelLogEntry(
-            dateLabel = dateLabel,
-            litres = litres,
-            amountInr = amountInr,
-            odometerKm = odometerKm
-        )
-        update { s ->
-            val updatedLogs = listOf(entry) + s.fuelLogs
-            val estRange = (litres * s.mileageKmpl).toInt().coerceIn(80, 680)
-            s.copy(
-                fuelLogs = updatedLogs.take(20),
-                fuelCostMonth = s.fuelCostMonth + amountInr,
-                fuelRangeKm = estRange,
-                fuelPercent = (estRange / 620f).coerceIn(0.15f, 1.0f),
-                lastFuelLabel = "Filled today ($litres L)"
-            )
-        }
     }
 
     fun addTripDistance(deltaMeters: Float, speedKmh: Float) {
@@ -273,13 +235,9 @@ class LauncherPreferences(context: Context) {
             overspeedThreshold = prefs.getInt(KEY_OVERSPEED, 100),
             use24HourClock = prefs.getBoolean(KEY_24H_CLOCK, false),
             pinnedApps = pinned,
-            gaugeShowSpeed = prefs.getBoolean(KEY_GAUGE_SPEED, false),
+            gaugeShowSpeed = prefs.getBoolean(KEY_GAUGE_SPEED, true),
             fuelRangeKm = prefs.getInt(KEY_FUEL_RANGE, 387),
             fuelPercent = prefs.getFloat(KEY_FUEL_PCT, 0.68f),
-            mileageKmpl = prefs.getFloat(KEY_MILEAGE, 18.4f),
-            fuelCostMonth = prefs.getInt(KEY_FUEL_MONTH, 4250),
-            serviceDueKm = prefs.getInt(KEY_SERVICE_DUE, 2400),
-            lastFuelLabel = prefs.getString(KEY_LAST_FUEL, "Last filled 3 days ago") ?: "Last filled 3 days ago",
             insuranceLabel = prefs.getString(KEY_INSURANCE, "Expires in 12 days") ?: "Expires in 12 days",
             aqiValue = prefs.getInt(KEY_AQI_VAL, 62),
             aqiLabel = prefs.getString(KEY_AQI_LBL, "AQI moderate") ?: "AQI moderate",
@@ -287,7 +245,6 @@ class LauncherPreferences(context: Context) {
             weatherCondition = prefs.getString(KEY_WEATHER_COND, "Clear") ?: "Clear",
             workDestination = prefs.getString(KEY_WORK_DEST, "Work") ?: "Work",
             homeDestination = prefs.getString(KEY_HOME_DEST, "Home") ?: "Home",
-            fuelLogs = decodeFuelLogs(prefs.getString(KEY_FUEL_LOGS, null)) ?: LauncherSettings.defaultFuelLogs(),
             voiceEnabled = prefs.getBoolean(KEY_VOICE_ENABLED, true),
             voicePack = enumOrDefault(prefs.getString(KEY_VOICE_PACK, null), BuiltInVoicePack.EXECUTIVE),
             voiceMessage = prefs.getString(
@@ -321,10 +278,6 @@ class LauncherPreferences(context: Context) {
             .putBoolean(KEY_GAUGE_SPEED, s.gaugeShowSpeed)
             .putInt(KEY_FUEL_RANGE, s.fuelRangeKm)
             .putFloat(KEY_FUEL_PCT, s.fuelPercent)
-            .putFloat(KEY_MILEAGE, s.mileageKmpl)
-            .putInt(KEY_FUEL_MONTH, s.fuelCostMonth)
-            .putInt(KEY_SERVICE_DUE, s.serviceDueKm)
-            .putString(KEY_LAST_FUEL, s.lastFuelLabel)
             .putString(KEY_INSURANCE, s.insuranceLabel)
             .putInt(KEY_AQI_VAL, s.aqiValue)
             .putString(KEY_AQI_LBL, s.aqiLabel)
@@ -332,7 +285,6 @@ class LauncherPreferences(context: Context) {
             .putString(KEY_WEATHER_COND, s.weatherCondition)
             .putString(KEY_WORK_DEST, s.workDestination)
             .putString(KEY_HOME_DEST, s.homeDestination)
-            .putString(KEY_FUEL_LOGS, encodeFuelLogs(s.fuelLogs))
             .putBoolean(KEY_VOICE_ENABLED, s.voiceEnabled)
             .putString(KEY_VOICE_PACK, s.voicePack.name)
             .putString(KEY_VOICE_MESSAGE, s.voiceMessage)
@@ -383,42 +335,6 @@ class LauncherPreferences(context: Context) {
         }.getOrNull()
     }
 
-    private fun encodeFuelLogs(logs: List<FuelLogEntry>): String {
-        val arr = JSONArray()
-        logs.forEach { e ->
-            arr.put(
-                JSONObject()
-                    .put("id", e.id)
-                    .put("dateLabel", e.dateLabel)
-                    .put("litres", e.litres.toDouble())
-                    .put("amountInr", e.amountInr)
-                    .put("odometerKm", e.odometerKm)
-            )
-        }
-        return arr.toString()
-    }
-
-    private fun decodeFuelLogs(raw: String?): List<FuelLogEntry>? {
-        if (raw.isNullOrBlank()) return null
-        return runCatching {
-            val arr = JSONArray(raw)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val obj = arr.getJSONObject(i)
-                    add(
-                        FuelLogEntry(
-                            id = obj.optString("id", UUID.randomUUID().toString()),
-                            dateLabel = obj.optString("dateLabel", "Today"),
-                            litres = obj.optDouble("litres", 0.0).toFloat(),
-                            amountInr = obj.optInt("amountInr", 0),
-                            odometerKm = obj.optInt("odometerKm", 0)
-                        )
-                    )
-                }
-            }.ifEmpty { null }
-        }.getOrNull()
-    }
-
     private inline fun <reified T : Enum<T>> enumOrDefault(value: String?, default: T): T {
         if (value == null) return default
         return runCatching { enumValueOf<T>(value) }.getOrDefault(default)
@@ -441,10 +357,6 @@ class LauncherPreferences(context: Context) {
         private const val KEY_GAUGE_SPEED = "gauge_speed"
         private const val KEY_FUEL_RANGE = "fuel_range"
         private const val KEY_FUEL_PCT = "fuel_pct"
-        private const val KEY_MILEAGE = "mileage"
-        private const val KEY_FUEL_MONTH = "fuel_month"
-        private const val KEY_SERVICE_DUE = "service_due"
-        private const val KEY_LAST_FUEL = "last_fuel"
         private const val KEY_INSURANCE = "insurance"
         private const val KEY_AQI_VAL = "aqi_val"
         private const val KEY_AQI_LBL = "aqi_lbl"
@@ -452,7 +364,6 @@ class LauncherPreferences(context: Context) {
         private const val KEY_WEATHER_COND = "weather_cond"
         private const val KEY_WORK_DEST = "work_dest"
         private const val KEY_HOME_DEST = "home_dest"
-        private const val KEY_FUEL_LOGS = "fuel_logs"
 
         private const val KEY_VOICE_ENABLED = "voice_enabled"
         private const val KEY_VOICE_PACK = "voice_pack"

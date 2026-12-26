@@ -80,7 +80,7 @@ import kotlin.math.roundToInt
 enum class SettingsTab(val label: String, val icon: ImageVector) {
     VOICE_PACK("Voice Pack", Icons.Rounded.RecordVoiceOver),
     APPEARANCE("Theme & Look", Icons.Rounded.Palette),
-    DASHBOARD("Fuel & Dash", Icons.Rounded.Speed),
+    DASHBOARD("Speed & Dash", Icons.Rounded.Speed),
     SYSTEM("System", Icons.Rounded.Settings)
 }
 
@@ -773,8 +773,8 @@ private fun DashboardTab(
     val colors = LocalDriveDeckColors.current
 
     SectionHeader(
-        title = "Fuel Gauge & GPS Speed Settings",
-        subtitle = "Tap the car gauge on the home screen anytime to switch between Fuel Range & Live GPS Speed"
+        title = "Speedometer, Clock & Motion",
+        subtitle = "Wheel spin speed, moving road streaks & overspeed glow follow your live GPS speed (or Demo button on Home)"
     )
 
     SettingsCard {
@@ -784,12 +784,12 @@ private fun DashboardTab(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Default Left Gauge Mode", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text(if (settings.gaugeShowSpeed) "Live GPS Speedometer" else "Fuel Range (387 km style)", color = colors.textMuted, fontSize = 12.sp)
+                Text("24-Hour Clock Format", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Switch between 14:30 and 2:30 PM on dashboard", color = colors.textMuted, fontSize = 12.sp)
             }
             Switch(
-                checked = settings.gaugeShowSpeed,
-                onCheckedChange = { onUpdateSettings { s -> s.copy(gaugeShowSpeed = it) } },
+                checked = settings.use24HourClock,
+                onCheckedChange = { onUpdateSettings { s -> s.copy(use24HourClock = it) } },
                 colors = SwitchDefaults.colors(checkedTrackColor = colors.accent)
             )
         }
@@ -816,15 +816,7 @@ private fun DashboardTab(
 
     SettingsCard {
         SliderRow(
-            label = "Fuel Arc Level (for Fuel Range view)",
-            valueText = "${(settings.fuelPercent * 100).roundToInt()}%",
-            value = settings.fuelPercent,
-            range = 0.05f..1.0f,
-            steps = 0,
-            onValueChange = { v -> onUpdateSettings { it.copy(fuelPercent = v) } }
-        )
-        SliderRow(
-            label = "Overspeed Alert (0 = off)",
+            label = "Overspeed Warning Glow (0 = off)",
             valueText = if (settings.overspeedThreshold == 0) "Off" else "${settings.overspeedThreshold} ${settings.speedUnit.label}",
             value = settings.overspeedThreshold.toFloat(),
             range = 0f..180f,

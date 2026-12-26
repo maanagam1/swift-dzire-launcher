@@ -3,6 +3,12 @@ package com.drivedeck.launcher.ui.screens
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -22,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
@@ -29,13 +36,15 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.OndemandVideo
+import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.HorizontalDivider
@@ -43,7 +52,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -62,20 +76,24 @@ import androidx.compose.ui.unit.sp
 import com.drivedeck.launcher.data.AppInfo
 import com.drivedeck.launcher.data.BuiltInVoicePack
 import com.drivedeck.launcher.data.LauncherSettings
-import com.drivedeck.launcher.data.ThemeMode
 import com.drivedeck.launcher.data.WallpaperPreset
 import com.drivedeck.launcher.service.GpsState
 import com.drivedeck.launcher.service.MediaUiState
 import com.drivedeck.launcher.service.TtsStatus
 import com.drivedeck.launcher.ui.components.CarGaugeHeroCard
 import com.drivedeck.launcher.ui.components.EditVehicleStatsDialog
-import com.drivedeck.launcher.ui.components.LogFuelDialog
 import com.drivedeck.launcher.ui.theme.LocalDriveDeckColors
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
     settings: LauncherSettings,
     gpsState: GpsState,
+    tripMeters: Float,
+    maxSpeedKmh: Float,
     mediaState: MediaUiState,
     isMuted: Boolean,
     installedApps: List<AppInfo>,
@@ -85,16 +103,13 @@ fun HomeScreen(
     previewResolvedText: String,
     showDrawer: Boolean,
     showSettings: Boolean,
-    showLogFuel: Boolean,
     showEditStats: Boolean,
     initialSettingsTab: SettingsTab,
     onSetShowDrawer: (Boolean) -> Unit,
     onOpenSettings: (SettingsTab) -> Unit,
     onCloseSettings: () -> Unit,
-    onSetShowLogFuel: (Boolean) -> Unit,
     onSetShowEditStats: (Boolean) -> Unit,
-    onLogFuelFill: (Float, Int, Int, String) -> Unit,
-    onSaveVehicleStats: (Int, Float, Int, Int, String, String, String) -> Unit,
+    onSaveVehicleStats: (String, Int, Int, String, String, String) -> Unit,
     onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onTogglePin: (String) -> Unit,
@@ -103,6 +118,7 @@ fun HomeScreen(
     onNavigateToDestination: (String) -> Unit,
     onOpenVideos: () -> Unit,
     onOpenMusicApp: () -> Unit,
+    onOpenPhone: () -> Unit,
     onOpenBluetooth: () -> Unit,
     onToggleLightMode: () -> Unit,
     onToggleMute: () -> Unit,
@@ -126,6 +142,35 @@ fun HomeScreen(
     val colors = LocalDriveDeckColors.current
     val context = LocalContext.current
 
+    // Live Clock ticking every second
+    var now by remember { mutableStateOf(Date()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = Date()
+            delay(1000L)
+        }
+    }
+    val timeText = remember(now, settings.use24HourClock) {
+        SimpleDateFormat(if (settings.use24HourClock) "HH:mm" else "h:mm a", Locale.getDefault()).format(now)
+    }
+    val dateText = remember(now) {
+        SimpleDateFormat("EEE, d MMMM", Locale.getDefault()).format(now)
+    }
+
+    // Smooth ambient animations across cockpit cards
+    val ambient = rememberInfiniteTransition(label = "cockpitAmbient")
+    val navArrowBreath by ambient.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "navArrow"
+    )
+    val eq1 by ambient.animateFloat(0.28f, 1.0f, infiniteRepeatable(tween(420), RepeatMode.Reverse), label = "eq1")
+    val eq2 by ambient.animateFloat(0.45f, 0.95f, infiniteRepeatable(tween(340), RepeatMode.Reverse), label = "eq2")
+    val eq3 by ambient.animateFloat(0.22f, 0.88f, infiniteRepeatable(tween(510), RepeatMode.Reverse), label = "eq3")
+    val eq4 by ambient.animateFloat(0.38f, 1.0f, infiniteRepeatable(tween(390), RepeatMode.Reverse), label = "eq4")
+    val voicePulse by ambient.animateFloat(0.92f, 1.12f, infiniteRepeatable(tween(480), RepeatMode.Reverse), label = "vp")
+
     val customWallpaperBitmap: ImageBitmap? = remember(settings.customWallpaperUri, settings.wallpaperPreset) {
         if (settings.wallpaperPreset == WallpaperPreset.CUSTOM && !settings.customWallpaperUri.isNullOrBlank()) {
             runCatching {
@@ -137,7 +182,7 @@ fun HomeScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Obsidian Luxury Background (matches reference bezel aesthetic)
+        // Obsidian Luxury Background
         if (customWallpaperBitmap != null) {
             Image(
                 bitmap = customWallpaperBitmap,
@@ -166,41 +211,39 @@ fun HomeScreen(
                     )
             )
         } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(colors.bgOuter)
-            )
+            Box(modifier = Modifier.fillMaxSize().background(colors.bgOuter))
         }
 
-        // Exact 3-Column Luxury Bento Grid from Reference Screenshot
+        // Clean 3-Column Luxury Bento Grid
         Row(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 14.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // ================= LEFT COLUMN: SWIFT DZIRE + DOTTED GAUGE HERO =================
+            // ================= LEFT COLUMN: ANIMATED SWIFT DZIRE + SPINNING WHEELS + LIVE GPS =================
             CarGaugeHeroCard(
                 settings = settings,
                 gpsState = gpsState,
+                tripMeters = tripMeters,
+                maxSpeedKmh = maxSpeedKmh,
                 isSpeaking = isSpeaking,
-                onToggleGaugeMode = { onUpdateSettings { it.copy(gaugeShowSpeed = !it.gaugeShowSpeed) } },
-                onEditStats = { onSetShowEditStats(true) },
+                onRequestLocation = onRequestLocation,
+                onResetTrip = onResetTrip,
                 onPlayVoicePack = onPlayVoicePack,
                 modifier = Modifier
                     .weight(0.365f)
                     .fillMaxHeight()
             )
 
-            // ================= CENTER COLUMN: MAP / AQI+WEATHER / LOG FUEL / INSURANCE =================
+            // ================= CENTER COLUMN: MAP / AQI+WEATHER / LIVE CLOCK+VOICE / INSURANCE =================
             Column(
                 modifier = Modifier
                     .weight(0.33f)
                     .fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 1) Map Card with Work | Home split bottom bar
+                // 1) Map Card with pulsing Champagne Gold arrow & Work | Home split bar
                 Column(
                     modifier = Modifier
                         .weight(1.45f)
@@ -233,8 +276,14 @@ fun HomeScreen(
                             )
                         }
 
-                        // Crisp Champagne Gold Navigation Arrow matching reference
-                        Canvas(modifier = Modifier.size(46.dp)) {
+                        Canvas(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .graphicsLayer {
+                                    scaleX = navArrowBreath
+                                    scaleY = navArrowBreath
+                                }
+                        ) {
                             val w = size.width
                             val h = size.height
                             val path = Path().apply {
@@ -263,12 +312,7 @@ fun HomeScreen(
                                 .clickable { onNavigateToDestination(settings.workDestination) },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "Work",
-                                color = colors.textPrimary,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Medium
-                            )
+                            Text("Work", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                         }
                         VerticalDivider(color = colors.divider, thickness = 1.dp, modifier = Modifier.fillMaxHeight())
                         Box(
@@ -278,12 +322,7 @@ fun HomeScreen(
                                 .clickable { onNavigateToDestination(settings.homeDestination) },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "Home",
-                                color = colors.textPrimary,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Medium
-                            )
+                            Text("Home", color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -299,11 +338,8 @@ fun HomeScreen(
                         .clickable { onSetShowEditStats(true) },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Left AQI with Lime Vertical Bar
                     Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -316,30 +352,15 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(verticalArrangement = Arrangement.Center) {
-                            Text(
-                                text = settings.aqiValue.toString(),
-                                color = colors.textPrimary,
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Bold,
-                                lineHeight = 28.sp
-                            )
-                            Text(
-                                text = settings.aqiLabel,
-                                color = colors.textSecondary,
-                                fontSize = 11.sp,
-                                maxLines = 1
-                            )
+                            Text(settings.aqiValue.toString(), color = colors.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp)
+                            Text(settings.aqiLabel, color = colors.textSecondary, fontSize = 11.sp, maxLines = 1)
                         }
                     }
 
                     VerticalDivider(color = colors.divider, thickness = 1.dp, modifier = Modifier.fillMaxHeight())
 
-                    // Right Weather with Gold Sun Icon
                     Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .padding(horizontal = 12.dp),
+                        modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -351,36 +372,62 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(verticalArrangement = Arrangement.Center) {
-                            Text(
-                                text = "${settings.weatherTempC}°",
-                                color = colors.textPrimary,
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Bold,
-                                lineHeight = 28.sp
-                            )
-                            Text(
-                                text = settings.weatherCondition,
-                                color = colors.textSecondary,
-                                fontSize = 11.sp,
-                                maxLines = 1
-                            )
+                            Text("${settings.weatherTempC}°", color = colors.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp)
+                            Text(settings.weatherCondition, color = colors.textSecondary, fontSize = 11.sp, maxLines = 1)
                         }
                     }
                 }
 
-                // 3) Log fuel Card
-                InfoActionCard(
-                    title = "Log fuel",
-                    subtitle = settings.lastFuelLabel,
-                    subtitleColor = colors.textSecondary,
-                    icon = Icons.Outlined.LocalGasStation,
-                    onClick = { onSetShowLogFuel(true) },
+                // 3) Live Clock, Date & Welcome Voice Replay Card (replaces Log fuel!)
+                Row(
                     modifier = Modifier
                         .weight(0.76f)
                         .fillMaxWidth()
-                )
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.cardBg)
+                        .border(1.dp, colors.cardBorder, RoundedCornerShape(18.dp))
+                        .clickable(onClick = onPlayVoicePack)
+                        .padding(horizontal = 18.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.Center) {
+                        Text(
+                            text = timeText,
+                            color = colors.textPrimary,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = if (isSpeaking) "Playing welcome voice..." else dateText,
+                            color = if (isSpeaking) colors.accent else colors.textSecondary,
+                            fontSize = 12.sp,
+                            maxLines = 1
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .graphicsLayer {
+                                val s = if (isSpeaking) voicePulse else 1f
+                                scaleX = s
+                                scaleY = s
+                            }
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(colors.accent.copy(alpha = if (isSpeaking) 0.28f else 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isSpeaking) Icons.Rounded.GraphicEq else Icons.Rounded.RecordVoiceOver,
+                            contentDescription = "Replay welcome voice",
+                            tint = colors.accent,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                }
 
-                // 4) Insurance Card
+                // 4) Insurance Card (kept, tap to edit)
                 InfoActionCard(
                     title = "Insurance",
                     subtitle = settings.insuranceLabel,
@@ -393,14 +440,14 @@ fun HomeScreen(
                 )
             }
 
-            // ================= RIGHT COLUMN: MUSIC / MUTE / 6-TILE QUICK GRID =================
+            // ================= RIGHT COLUMN: MUSIC (+ EQUALIZER) / MUTE / 6-TILE GRID =================
             Column(
                 modifier = Modifier
                     .weight(0.305f)
                     .fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 1) Music Player Card (champagne gold controls!)
+                // 1) Music Player Card with animated equalizer bars when playing!
                 Column(
                     modifier = Modifier
                         .weight(1.38f)
@@ -411,34 +458,56 @@ fun HomeScreen(
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(onClick = {
                                 if (!mediaState.notificationAccessGranted) onOpenMediaAccess()
                                 else onOpenMusicApp()
-                            })
+                            }),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (mediaState.hasActiveSession) mediaState.title else "Evening Drive",
-                            color = colors.textPrimary,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = when {
-                                mediaState.hasActiveSession -> "Playing in ${mediaState.sourceAppLabel}"
-                                !mediaState.notificationAccessGranted -> "Tap for live track info"
-                                else -> "Ready in Music player"
-                            },
-                            color = colors.textSecondary,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (mediaState.hasActiveSession) mediaState.title else "Evening Drive",
+                                color = colors.textPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = when {
+                                    mediaState.hasActiveSession -> "Playing in ${mediaState.sourceAppLabel}"
+                                    !mediaState.notificationAccessGranted -> "Tap for live track info"
+                                    else -> "Ready in Music player"
+                                },
+                                color = colors.textSecondary,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        // Subtle animated equalizer bars when media is playing
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalAlignment = Alignment.Bottom,
+                            modifier = Modifier.height(20.dp).padding(start = 8.dp)
+                        ) {
+                            val bars = if (mediaState.isPlaying) listOf(eq1, eq2, eq3, eq4) else listOf(0.22f, 0.34f, 0.20f, 0.28f)
+                            bars.forEach { frac ->
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .height((20f * frac).dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(colors.accent.copy(alpha = if (mediaState.isPlaying) 0.9f else 0.35f))
+                                )
+                            }
+                        }
                     }
 
                     Row(
@@ -481,7 +550,7 @@ fun HomeScreen(
                     }
                 }
 
-                // 2) Full-Width Mute Toggle Strip
+                // 2) Mute Toggle Strip
                 Row(
                     modifier = Modifier
                         .weight(0.68f)
@@ -512,7 +581,7 @@ fun HomeScreen(
                     )
                 }
 
-                // 3) 6-Tile Quick Actions Grid (Videos, Music, Fuel log / Bluetooth, Light, All apps)
+                // 3) 6-Tile Quick Grid (Videos | Music | Phone / Bluetooth | Light | All apps)
                 Column(
                     modifier = Modifier
                         .weight(1.62f)
@@ -530,7 +599,7 @@ fun HomeScreen(
                     ) {
                         QuickTile(Icons.Outlined.OndemandVideo, "Videos", onOpenVideos, Modifier.weight(1f))
                         QuickTile(Icons.Outlined.MusicNote, "Music", onOpenMusicApp, Modifier.weight(1f))
-                        QuickTile(Icons.Outlined.LocalGasStation, "Fuel log", { onSetShowLogFuel(true) }, Modifier.weight(1f))
+                        QuickTile(Icons.Outlined.Phone, "Phone", onOpenPhone, Modifier.weight(1f))
                     }
                     Row(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -550,16 +619,7 @@ fun HomeScreen(
             }
         }
 
-        // Fuel Log Modal
-        if (showLogFuel) {
-            LogFuelDialog(
-                fuelLogs = settings.fuelLogs,
-                onAddLog = onLogFuelFill,
-                onDismiss = { onSetShowLogFuel(false) }
-            )
-        }
-
-        // Edit Vehicle Stats / Insurance / Destinations Modal
+        // Edit Dashboard Info Dialog (Insurance / AQI / Weather / Work / Home)
         if (showEditStats) {
             EditVehicleStatsDialog(
                 settings = settings,
@@ -568,12 +628,8 @@ fun HomeScreen(
             )
         }
 
-        // App Drawer Overlay (also has Settings & Voice Pack button right inside header!)
-        AnimatedVisibility(
-            visible = showDrawer,
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
+        // App Drawer Overlay
+        AnimatedVisibility(visible = showDrawer, enter = fadeIn(), exit = fadeOut()) {
             AppDrawerOverlay(
                 apps = installedApps,
                 pinnedPackages = settings.pinnedApps,
@@ -588,12 +644,8 @@ fun HomeScreen(
             )
         }
 
-        // Settings Overlay (Studio Voice Pack + Theme + GPS + System)
-        AnimatedVisibility(
-            visible = showSettings,
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
+        // Settings Overlay
+        AnimatedVisibility(visible = showSettings, enter = fadeIn(), exit = fadeOut()) {
             SettingsOverlay(
                 initialTab = initialSettingsTab,
                 settings = settings,
@@ -643,27 +695,10 @@ private fun InfoActionCard(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Text(
-                text = title,
-                color = colors.textPrimary,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1
-            )
-            Text(
-                text = subtitle,
-                color = subtitleColor,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(title, color = colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(subtitle, color = subtitleColor, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Icon(
-            imageVector = icon,
-            contentDescription = title,
-            tint = colors.accent,
-            modifier = Modifier.size(28.dp)
-        )
+        Icon(icon, contentDescription = title, tint = colors.accent, modifier = Modifier.size(28.dp))
     }
 }
 
@@ -684,19 +719,8 @@ private fun QuickTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = colors.accent,
-            modifier = Modifier.size(28.dp)
-        )
+        Icon(icon, contentDescription = label, tint = colors.accent, modifier = Modifier.size(28.dp))
         Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = label,
-            color = colors.textSecondary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1
-        )
+        Text(label, color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
