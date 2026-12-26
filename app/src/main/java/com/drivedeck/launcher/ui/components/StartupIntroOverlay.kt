@@ -110,19 +110,25 @@ fun StartupIntroOverlay(
                 modifier = Modifier.size(width = 460.dp, height = 270.dp),
                 contentAlignment = Alignment.Center
             ) {
-                // Sweeping Ruby Dotted Arc
+                // Sweeping Yellow -> Green -> Red Dotted Arc (0-30, 30-70, 70-80 km/h)
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val center = Offset(size.width / 2f, size.height * 0.72f)
-                    val outerR = size.height * 0.66f
+                    val center = Offset(size.width / 2f, size.height * 0.68f)
+                    val outerR = size.height * 0.62f
                     val rings = 4
                     val spacing = 10.dp.toPx()
-                    val dots = 42
-                    val startDeg = 175f
-                    val sweep = 190f
+                    val dots = 40
+                    val startDeg = 160f
+                    val sweep = 220f
                     val prog = arcProgress.value
 
                     for (col in 0 until dots) {
                         val f = col.toFloat() / (dots - 1)
+                        val zoneSpeed = f * 80f
+                        val zoneColor = when {
+                            zoneSpeed <= 30f -> Color(0xFFFACC15)
+                            zoneSpeed <= 70f -> Color(0xFF22C55E)
+                            else -> Color(0xFFF24B50)
+                        }
                         val rad = (startDeg + f * sweep) * PI / 180.0
                         val lit = f <= prog
                         for (rIdx in 0 until rings) {
@@ -130,52 +136,36 @@ fun StartupIntroOverlay(
                             val x = center.x + (r * cos(rad)).toFloat()
                             val y = center.y + (r * sin(rad)).toFloat()
                             drawCircle(
-                                color = if (lit) colors.rubyGauge.copy(alpha = 0.85f + (1f - rIdx / 4f) * 0.15f)
-                                else Color(0x28FFFFFF),
+                                color = if (lit) zoneColor.copy(alpha = 0.85f + (1f - rIdx / 4f) * 0.15f)
+                                else zoneColor.copy(alpha = 0.16f),
                                 radius = if (lit) 3.6.dp.toPx() else 2.2.dp.toPx(),
                                 center = Offset(x, y)
                             )
                         }
                     }
 
-                    // Volumetric golden headlight beam flash (car faces LEFT)
-                    val beam = headlightFlash.value
-                    if (beam > 0.02f) {
-                        val path = Path().apply {
-                            moveTo(size.width * 0.24f, size.height * 0.62f)
-                            lineTo(0f, size.height * 0.34f)
-                            lineTo(0f, size.height * 0.92f)
-                            lineTo(size.width * 0.24f, size.height * 0.70f)
-                            close()
-                        }
-                        drawPath(
-                            path = path,
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(Color.Transparent, colors.accent.copy(alpha = beam * 0.62f)),
-                                startX = 0f,
-                                endX = size.width * 0.24f
-                            )
-                        )
-                        // Bright headlight core flare
+                    // Warm golden ambient halo glow behind family portrait
+                    val halo = headlightFlash.value
+                    if (halo > 0.02f) {
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(Color.White.copy(alpha = beam * 0.85f), Color.Transparent),
-                                center = Offset(size.width * 0.23f, size.height * 0.66f),
-                                radius = 44.dp.toPx()
+                                colors = listOf(colors.accent.copy(alpha = halo * 0.34f), Color.Transparent),
+                                center = Offset(size.width / 2f, size.height * 0.56f),
+                                radius = 155.dp.toPx()
                             ),
-                            center = Offset(size.width * 0.23f, size.height * 0.66f),
-                            radius = 44.dp.toPx()
+                            center = Offset(size.width / 2f, size.height * 0.56f),
+                            radius = 155.dp.toPx()
                         )
                     }
                 }
 
-                // Swift Dzire Sedan silhouette fading in cleanly
+                // Edited Family + Swift Dzire Portrait fading in smoothly
                 Image(
-                    painter = painterResource(id = R.drawable.swift_dzire_car),
+                    painter = painterResource(id = R.drawable.swift_dzire_family_hero),
                     contentDescription = carBrand,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .fillMaxWidth(0.68f)
+                        .size(width = 210.dp, height = 256.dp)
                         .graphicsLayer {
                             alpha = carAlpha.value
                             val s = 0.92f + 0.08f * carAlpha.value

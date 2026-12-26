@@ -117,14 +117,15 @@ fun CarGaugeHeroCard(
             val dt = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
             lastNs = nowNs
             t += dt
-            val wave = (sin(t * 0.65f - PI.toFloat() / 2f) + 1f) * 0.5f
-            demoSpeedKmh = (wave * 116f).coerceIn(0f, 120f)
+            val wave = (sin(t * 0.60f - PI.toFloat() / 2f) + 1f) * 0.5f
+            demoSpeedKmh = (wave * 80f).coerceIn(0f, 80f)
         }
     }
 
     val effectiveSpeedKmh = if (demoActive) demoSpeedKmh else gpsState.speedKmh
-    val speedDisplay = (effectiveSpeedKmh * (if (settings.speedUnit.label == "km/h") 1f else 0.621371f)).roundToInt()
-    val maxScale = if (settings.speedUnit.label == "km/h") 180f else 120f
+    val isKmh = settings.speedUnit.label == "km/h"
+    val speedDisplay = (effectiveSpeedKmh * (if (isKmh) 1f else 0.621371f)).roundToInt()
+    val maxScale = if (isKmh) 80f else 50f
     val overspeed = settings.overspeedThreshold > 0 && speedDisplay >= settings.overspeedThreshold
 
     LaunchedEffect(overspeed) {
@@ -143,29 +144,12 @@ fun CarGaugeHeroCard(
         label = "dottedGauge"
     )
 
-    // Continuous 60fps wheel rotation & scrolling road offset driven by car speed
-    var wheelAngleDeg by remember { mutableFloatStateOf(0f) }
-    var roadOffset by remember { mutableFloatStateOf(0f) }
-    var chassisBouncePhase by remember { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(Unit) {
-        var lastNs = withFrameNanos { it }
-        while (true) {
-            val nowNs = withFrameNanos { it }
-            val dt = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
-            lastNs = nowNs
-            val spd = if (demoActive) demoSpeedKmh else gpsState.speedKmh
-            if (spd > 0.8f) {
-                val degPerSec = (spd * 12.5f).coerceAtMost(1300f)
-                wheelAngleDeg = (wheelAngleDeg - degPerSec * dt) % 360f
-                roadOffset = (roadOffset + spd * 0.048f * dt) % 1f
-                chassisBouncePhase = (chassisBouncePhase + dt * (6f + spd * 0.08f)) % (2f * PI.toFloat())
-            }
-        }
-    }
-
     val isMoving = effectiveSpeedKmh > 1.2f
-    val chassisBounceDp = if (isMoving) (sin(chassisBouncePhase) * (effectiveSpeedKmh / 90f).coerceIn(0.2f, 1.0f) * 1.4f) else 0f
+    val activeZoneColor = when {
+        overspeed || effectiveSpeedKmh >= 70f -> Color(0xFFF24B50) // 70-80 Red
+        effectiveSpeedKmh >= 30f -> Color(0xFF22C55E)              // 30-70 Green
+        else -> Color(0xFFFACC15)                                  // 0-30 Yellow
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "carEffects")
     val headlightPulse by infiniteTransition.animateFloat(
@@ -195,10 +179,7 @@ fun CarGaugeHeroCard(
     }
 
     val maxDisplay = ((if (demoActive) maxOf(maxSpeedKmh, demoSpeedKmh) else maxSpeedKmh) *
-        (if (settings.speedUnit.label == "km/h") 1f else 0.621371f)).roundToInt()
-
-    val carColorFilter = remember(settings.carColor) { carBodyColorFilter(settings.carColor) }
-    val density = LocalDensity.current
+        (if (isKmh) 1f else 0.621371f)).roundToInt()
 
     Column(
         modifier = modifier
@@ -301,7 +282,7 @@ fun CarGaugeHeroCard(
             }
         }
 
-        // Dotted concentric arc gauge + animated Swift Dzire with SPINNING WHEELS
+        // Dotted concentric arc gauge (0-30 Yellow, 30-70 Green, 70-80 Red) + edited family Swift Dzire portrait
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -320,12 +301,31 @@ fun CarGaugeHeroCard(
                     val outerRadius = size.minDimension * 0.49f
                     val ringCount = 4
                     val ringSpacing = size.minDimension * 0.036f
-                    val dotCount = 38
+                    val dotCount = 40
                     val startAngle = 152f
                     val sweepTotal = 236f
 
+                    // Subtle speed-zone ambient glow behind portrait
+                    val auraAlpha = if (overspeed) 0.24f * dangerPulse else if (isMoving) 0.16f else 0.09f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(activeZoneColor.copy(alpha = auraAlpha), Color.Transparent),
+                            center = Offset(center.x, center.y - size.minDimension * 0.06f),
+                            radius = outerRadius * 0.85f
+                        ),
+                        center = Offset(center.x, center.y - size.minDimension * 0.06f),
+                        radius = outerRadius * 0.85f
+                    )
+
                     for (col in 0 until dotCount) {
                         val frac = col.toFloat() / (dotCount - 1)
+                        val zoneSpeedKmh = frac * 80f
+                        val zoneBaseColor = when {
+                            zoneSpeedKmh <= 30f -> Color(0xFFFACC15) // 0-30 km/h Yellow
+                            zoneSpeedKmh <= 70f -> Color(0xFF22C55E) // 30-70 km/h Green
+                            else -> Color(0xFFF24B50)                // 70-80 km/h Red
+                        }
+
                         val angleDeg = startAngle + frac * sweepTotal
                         val rad = angleDeg * PI / 180.0
                         val cosA = cos(rad).toFloat()
@@ -337,14 +337,15 @@ fun CarGaugeHeroCard(
                             val x = center.x + r * cosA
                             val y = center.y + r * sinA
                             val dotColor = if (lit) {
-                                val brightness = 0.84f + (1f - ring.toFloat() / ringCount) * 0.16f
-                                if (overspeed) {
+                                val brightness = 0.86f + (1f - ring.toFloat() / ringCount) * 0.14f
+                                if (overspeed && zoneSpeedKmh >= 70f) {
                                     Color(0xFFFF4D52).copy(alpha = (brightness * dangerPulse).coerceIn(0.45f, 1f))
                                 } else {
-                                    colors.rubyGauge.copy(alpha = brightness)
+                                    zoneBaseColor.copy(alpha = brightness)
                                 }
                             } else {
-                                colors.trackBg.copy(alpha = 0.72f)
+                                // Show faint preview tint of the Yellow / Green / Red speed bands even at 0 km/h
+                                zoneBaseColor.copy(alpha = 0.22f)
                             }
                             drawCircle(
                                 color = dotColor,
@@ -355,124 +356,27 @@ fun CarGaugeHeroCard(
                     }
                 }
 
-                // Car Stage (Headlight + Road + Body + Rotating Wheels)
+                // Edited Family + Swift Dzire Portrait nestled cleanly inside the 0-80 arc
                 BoxWithConstraints(
                     modifier = Modifier
-                        .fillMaxWidth(0.79f)
-                        .padding(top = 24.dp),
+                        .fillMaxWidth(0.68f)
+                        .padding(top = 18.dp, bottom = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    val carWidth = maxWidth
-                    val carHeight = carWidth * (351f / 880f)
-                    val carWidthPx = with(density) { carWidth.toPx() }
-                    val carHeightPx = with(density) { carHeight.toPx() }
-                    val bouncePx = with(density) { chassisBounceDp.dp.toPx() }
-
-                    Canvas(
+                    val imgMaxH = maxHeight * 0.90f
+                    Image(
+                        painter = painterResource(id = R.drawable.swift_dzire_family_hero),
+                        contentDescription = settings.carBrand,
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .width(carWidth * 1.12f)
-                            .height(carHeight + 16.dp)
-                    ) {
-                        val roadY = size.height - 6.dp.toPx()
-                        val dashCount = 6
-                        val span = size.width / dashCount
-                        drawLine(
-                            color = colors.accent.copy(alpha = if (isMoving) 0.30f else 0.14f),
-                            start = Offset(0f, roadY),
-                            end = Offset(size.width, roadY),
-                            strokeWidth = 2f
-                        )
-                        for (i in -1..dashCount) {
-                            val startX = ((i + roadOffset) * span)
-                            val dashW = span * (if (isMoving) 0.50f else 0.28f)
-                            drawRoundRect(
-                                color = colors.accent.copy(alpha = if (isMoving) 0.68f else 0.24f),
-                                topLeft = Offset(startX, roadY - 1.5.dp.toPx()),
-                                size = Size(dashW, 3.dp.toPx()),
-                                cornerRadius = CornerRadius(2f, 2f)
-                            )
-                        }
-
-                        if (effectiveSpeedKmh > 40f) {
-                            val streakAlpha = ((effectiveSpeedKmh - 40f) / 80f).coerceIn(0.1f, 0.55f)
-                            listOf(0.24f, 0.44f, 0.62f).forEachIndexed { idx, yFrac ->
-                                val offset = ((roadOffset + idx * 0.33f) % 1f)
-                                val sx = size.width * (0.45f + offset * 0.55f)
-                                val len = size.width * (0.08f + idx * 0.03f)
-                                drawLine(
-                                    color = colors.accent.copy(alpha = streakAlpha * (1f - offset)),
-                                    start = Offset(sx, size.height * yFrac),
-                                    end = Offset(sx + len, size.height * yFrac),
-                                    strokeWidth = 2.2f
-                                )
+                            .height(imgMaxH)
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                val pulse = if (isMoving) 1.0f + (headlightPulse - 0.30f) * 0.05f else 1.0f
+                                scaleX = pulse
+                                scaleY = pulse
                             }
-                        }
-
-                        if (colors.isDark) {
-                            val beamAlpha = if (isMoving) headlightPulse + 0.14f else headlightPulse * 0.6f
-                            val beamPath = Path().apply {
-                                moveTo(size.width * 0.09f, size.height * 0.48f)
-                                lineTo(-size.width * 0.22f, size.height * 0.28f)
-                                lineTo(-size.width * 0.22f, size.height * 0.90f)
-                                lineTo(size.width * 0.09f, size.height * 0.62f)
-                                close()
-                            }
-                            drawPath(
-                                path = beamPath,
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(Color.Transparent, colors.accent.copy(alpha = beamAlpha)),
-                                    startX = -size.width * 0.22f,
-                                    endX = size.width * 0.09f
-                                )
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .width(carWidth)
-                            .height(carHeight)
-                            .graphicsLayer { translationY = bouncePx }
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.swift_dzire_car),
-                            contentDescription = "Swift Dzire",
-                            colorFilter = carColorFilter,
-                            contentScale = ContentScale.FillBounds,
-                            modifier = Modifier.fillMaxSize()
-                        )
-
-                        val frontRimPx = carWidthPx * 0.0556f
-                        val rearRimPx = carWidthPx * 0.0552f
-                        val frontCx = carWidthPx * 0.1949f
-                        val frontCy = carHeightPx * 0.7735f
-                        val rearCx = carWidthPx * 0.8080f
-                        val rearCy = carHeightPx * 0.7749f
-
-                        Image(
-                            painter = painterResource(id = R.drawable.wheel_front),
-                            contentDescription = null,
-                            contentScale = ContentScale.FillBounds,
-                            modifier = Modifier
-                                .offset {
-                                    IntOffset((frontCx - frontRimPx).roundToInt(), (frontCy - frontRimPx).roundToInt())
-                                }
-                                .size(with(density) { (frontRimPx * 2f).toDp() })
-                                .graphicsLayer { rotationZ = wheelAngleDeg }
-                        )
-
-                        Image(
-                            painter = painterResource(id = R.drawable.wheel_rear),
-                            contentDescription = null,
-                            contentScale = ContentScale.FillBounds,
-                            modifier = Modifier
-                                .offset {
-                                    IntOffset((rearCx - rearRimPx).roundToInt(), (rearCy - rearRimPx).roundToInt())
-                                }
-                                .size(with(density) { (rearRimPx * 2f).toDp() })
-                                .graphicsLayer { rotationZ = wheelAngleDeg }
-                        )
-                    }
+                    )
                 }
 
                 Row(
@@ -481,8 +385,8 @@ fun CarGaugeHeroCard(
                         .align(Alignment.BottomCenter),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("0", color = colors.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                    Text(maxScale.roundToInt().toString(), color = colors.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    Text("0", color = Color(0xFFFACC15), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(maxScale.roundToInt().toString(), color = Color(0xFFF24B50), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -502,14 +406,15 @@ fun CarGaugeHeroCard(
             )
             Text(
                 text = when {
-                    overspeed -> "Overspeed warning!"
-                    demoActive -> "Demo drive running (turn off in Settings)"
+                    overspeed -> "HIGH SPEED! (${settings.overspeedThreshold}+ ${settings.speedUnit.label})"
+                    demoActive -> "Demo drive running (0–80 km/h)"
                     !gpsState.permissionGranted -> "Tap for GPS location permission"
-                    gpsState.hasFix -> "Live GPS speed"
+                    gpsState.hasFix -> "Live GPS speed • Limit ${maxScale.roundToInt()}"
                     else -> "Waiting for GPS lock"
                 },
                 color = if (overspeed) colors.danger else colors.textSecondary,
                 fontSize = 11.sp,
+                fontWeight = if (overspeed) FontWeight.Bold else FontWeight.Normal,
                 textAlign = TextAlign.Center
             )
         }

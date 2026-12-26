@@ -971,7 +971,7 @@ private fun DashboardTab(
 
     SectionHeader(
         title = "Speedometer, Clock & Motion",
-        subtitle = "Wheel spin speed, moving road streaks & overspeed glow follow your live GPS speed"
+        subtitle = "0–30 Yellow • 30–70 Green • 70–80 Red speed arc with 78 km/h high-speed warning"
     )
 
     SettingsCard {
@@ -1031,12 +1031,12 @@ private fun DashboardTab(
 
     SettingsCard {
         SliderRow(
-            label = "Overspeed Warning Glow (0 = off)",
+            label = "High Speed Warning Limit (0 = off)",
             valueText = if (settings.overspeedThreshold == 0) "Off" else "${settings.overspeedThreshold} ${settings.speedUnit.label}",
-            value = settings.overspeedThreshold.toFloat(),
-            range = 0f..180f,
-            steps = 17,
-            onValueChange = { v -> onUpdateSettings { it.copy(overspeedThreshold = (v / 10f).roundToInt() * 10) } }
+            value = settings.overspeedThreshold.coerceIn(0, 80).toFloat(),
+            range = 0f..80f,
+            steps = 0,
+            onValueChange = { v -> onUpdateSettings { it.copy(overspeedThreshold = v.roundToInt()) } }
         )
     }
 

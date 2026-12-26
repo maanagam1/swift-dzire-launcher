@@ -150,7 +150,7 @@ data class LauncherSettings(
     val customWallpaperUri: String? = null,
     val carBrand: String = "SWIFT DZIRE",
     val speedUnit: SpeedUnit = SpeedUnit.KMH,
-    val overspeedThreshold: Int = 100,
+    val overspeedThreshold: Int = 78,
     val use24HourClock: Boolean = false,
     val pinnedApps: List<String> = emptyList(),
     // Editable 6-tile quick menu grid
@@ -378,7 +378,15 @@ class LauncherPreferences(context: Context) {
             customWallpaperUri = prefs.getString(KEY_CUSTOM_WALLPAPER_URI, null),
             carBrand = prefs.getString(KEY_CAR_BRAND, "SWIFT DZIRE") ?: "SWIFT DZIRE",
             speedUnit = enumOrDefault(prefs.getString(KEY_SPEED_UNIT, null), SpeedUnit.KMH),
-            overspeedThreshold = prefs.getInt(KEY_OVERSPEED, 100),
+            overspeedThreshold = if (!prefs.getBoolean(KEY_MIGRATED_V160_SPEED80, false)) {
+                prefs.edit()
+                    .putBoolean(KEY_MIGRATED_V160_SPEED80, true)
+                    .putInt(KEY_OVERSPEED, 78)
+                    .apply()
+                78
+            } else {
+                prefs.getInt(KEY_OVERSPEED, 78)
+            },
             use24HourClock = prefs.getBoolean(KEY_24H_CLOCK, false),
             pinnedApps = pinned,
             quickTiles = decodeQuickTiles(prefs.getString(KEY_QUICK_TILES, null)) ?: LauncherSettings.defaultQuickTiles(),
@@ -576,6 +584,7 @@ class LauncherPreferences(context: Context) {
         private const val KEY_CAR_BRAND = "car_brand"
         private const val KEY_SPEED_UNIT = "speed_unit"
         private const val KEY_OVERSPEED = "overspeed"
+        private const val KEY_MIGRATED_V160_SPEED80 = "migrated_v160_speed80"
         private const val KEY_24H_CLOCK = "clock_24h"
         private const val KEY_PINNED_APPS = "pinned_apps"
         private const val KEY_QUICK_TILES = "quick_tiles"
