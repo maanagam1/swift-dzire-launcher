@@ -30,7 +30,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -65,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.drivedeck.launcher.R
 import com.drivedeck.launcher.data.CarColorPreset
 import com.drivedeck.launcher.data.LauncherSettings
+import com.drivedeck.launcher.service.ConnectivityUiState
 import com.drivedeck.launcher.service.GpsState
 import com.drivedeck.launcher.ui.theme.LocalDriveDeckColors
 import kotlinx.coroutines.delay
@@ -77,15 +81,19 @@ import kotlin.math.sin
 fun CarGaugeHeroCard(
     settings: LauncherSettings,
     gpsState: GpsState,
+    connectivity: ConnectivityUiState,
     tripMeters: Float,
     maxSpeedKmh: Float,
     onRequestLocation: () -> Unit,
     onResetTrip: () -> Unit,
+    onEnterStandby: () -> Unit,
+    onOverspeedCrossed: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalDriveDeckColors.current
     val demoActive = settings.demoDriveActive
     var demoSpeedKmh by remember { mutableFloatStateOf(0f) }
+    var lastOverspeedAlertMs by remember { mutableLongStateOf(0L) }
 
     // Live Drive Session Timer (elapsed minutes)
     var driveSeconds by remember { mutableLongStateOf(0L) }
@@ -118,6 +126,16 @@ fun CarGaugeHeroCard(
     val speedDisplay = (effectiveSpeedKmh * (if (settings.speedUnit.label == "km/h") 1f else 0.621371f)).roundToInt()
     val maxScale = if (settings.speedUnit.label == "km/h") 180f else 120f
     val overspeed = settings.overspeedThreshold > 0 && speedDisplay >= settings.overspeedThreshold
+
+    LaunchedEffect(overspeed) {
+        if (overspeed && settings.overspeedAlertEnabled) {
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastOverspeedAlertMs > 35_000L) {
+                lastOverspeedAlertMs = nowMs
+                onOverspeedCrossed()
+            }
+        }
+    }
 
     val animatedFraction by animateFloatAsState(
         targetValue = (speedDisplay / maxScale).coerceIn(0f, 1f),
@@ -195,7 +213,7 @@ fun CarGaugeHeroCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Ultra-clean top strip: brand name + minimal live GPS status dot (NO Demo pill, NO duplicate voice icon!)
+        // Clean top strip: brand + Wi-Fi/BT connected dots + GPS + 1-tap Night Standby moon button
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -206,42 +224,80 @@ fun CarGaugeHeroCard(
                 color = colors.textMuted,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.6.sp
+                letterSpacing = 1.4.sp
             )
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable { if (!gpsState.permissionGranted) onRequestLocation() }
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // Live Wi-Fi / Hotspot connected indicator
+                Icon(
+                    imageVector = Icons.Rounded.Wifi,
+                    contentDescription = "Wi-Fi status",
+                    tint = if (connectivity.wifiConnected || connectivity.internetOnline) colors.success else colors.textMuted.copy(alpha = 0.4f),
+                    modifier = Modifier.size(14.dp)
+                )
+                // Live Bluetooth connected indicator
+                Icon(
+                    imageVector = Icons.Rounded.Bluetooth,
+                    contentDescription = "Bluetooth status",
+                    tint = when {
+                        connectivity.bluetoothConnected -> colors.success
+                        connectivity.bluetoothEnabled -> colors.accent.copy(alpha = 0.7f)
+                        else -> colors.textMuted.copy(alpha = 0.4f)
+                    },
+                    modifier = Modifier.size(14.dp)
+                )
+                // Live GPS dot
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable { if (!gpsState.permissionGranted) onRequestLocation() }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                when {
+                                    demoActive -> colors.rubyGauge
+                                    !gpsState.permissionGranted -> colors.danger
+                                    gpsState.hasFix -> colors.success
+                                    else -> colors.warning
+                                }
+                            )
+                    )
+                    Text(
+                        text = when {
+                            demoActive -> "DEMO"
+                            !gpsState.permissionGranted -> "GPS"
+                            gpsState.hasFix -> "GPS"
+                            else -> "WAIT"
+                        },
+                        color = colors.textMuted,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                // 1-tap Minimal Night Standby Screensaver button
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            when {
-                                demoActive -> colors.rubyGauge
-                                !gpsState.permissionGranted -> colors.danger
-                                gpsState.hasFix -> colors.success
-                                else -> colors.warning
-                            }
-                        )
-                )
-                Text(
-                    text = when {
-                        demoActive -> "DEMO"
-                        !gpsState.permissionGranted -> "ENABLE GPS"
-                        gpsState.hasFix -> "GPS"
-                        else -> "WAIT"
-                    },
-                    color = colors.textMuted,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colors.trackBg.copy(alpha = 0.65f))
+                        .clickable(onClick = onEnterStandby),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bedtime,
+                        contentDescription = "Night Standby Mode",
+                        tint = colors.accent,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
             }
         }
 

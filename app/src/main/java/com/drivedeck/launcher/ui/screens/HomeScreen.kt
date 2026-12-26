@@ -90,22 +90,27 @@ import com.drivedeck.launcher.data.LauncherSettings
 import com.drivedeck.launcher.data.QuickTileAction
 import com.drivedeck.launcher.data.QuickTileConfig
 import com.drivedeck.launcher.data.WallpaperPreset
+import com.drivedeck.launcher.service.ConnectivityUiState
 import com.drivedeck.launcher.service.GpsState
 import com.drivedeck.launcher.service.MediaUiState
 import com.drivedeck.launcher.service.TtsStatus
 import com.drivedeck.launcher.ui.components.CarGaugeHeroCard
 import com.drivedeck.launcher.ui.components.EditQuickTileDialog
 import com.drivedeck.launcher.ui.components.EditVehicleStatsDialog
+import com.drivedeck.launcher.ui.components.NightStandbyOverlay
+import com.drivedeck.launcher.ui.components.StartupIntroOverlay
 import com.drivedeck.launcher.ui.theme.LocalDriveDeckColors
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun HomeScreen(
     settings: LauncherSettings,
     gpsState: GpsState,
+    connectivity: ConnectivityUiState,
     tripMeters: Float,
     maxSpeedKmh: Float,
     mediaState: MediaUiState,
@@ -119,11 +124,18 @@ fun HomeScreen(
     showDrawer: Boolean,
     showSettings: Boolean,
     showEditStats: Boolean,
+    showStandby: Boolean,
+    showStartupIntro: Boolean,
     initialSettingsTab: SettingsTab,
     onSetShowDrawer: (Boolean) -> Unit,
     onOpenSettings: (SettingsTab) -> Unit,
     onCloseSettings: () -> Unit,
     onSetShowEditStats: (Boolean) -> Unit,
+    onEnterStandby: () -> Unit,
+    onExitStandby: () -> Unit,
+    onIntroFinished: () -> Unit,
+    onPreviewIntro: () -> Unit,
+    onOverspeedCrossed: () -> Unit,
     onSaveVehicleStats: (Long, Long, String, String) -> Unit,
     onRefreshWeatherNow: () -> Unit,
     onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
@@ -258,10 +270,13 @@ fun HomeScreen(
             CarGaugeHeroCard(
                 settings = settings,
                 gpsState = gpsState,
+                connectivity = connectivity,
                 tripMeters = tripMeters,
                 maxSpeedKmh = maxSpeedKmh,
                 onRequestLocation = onRequestLocation,
                 onResetTrip = onResetTrip,
+                onEnterStandby = onEnterStandby,
+                onOverspeedCrossed = onOverspeedCrossed,
                 modifier = Modifier.weight(0.365f).fillMaxHeight()
             )
 
@@ -605,7 +620,31 @@ fun HomeScreen(
                     onCloseSettings()
                     editingTile = tiles.firstOrNull { it.slot == slot }
                 },
+                onPreviewIntro = onPreviewIntro,
                 onDismiss = onCloseSettings
+            )
+        }
+
+        // Minimal Night Standby Mode (Pure OLED Black Clock + Live Speedometer)
+        AnimatedVisibility(visible = showStandby, enter = fadeIn(), exit = fadeOut()) {
+            val spDisplay = (gpsState.speedMs * settings.speedUnit.factor).roundToInt()
+            val isOver = settings.overspeedThreshold > 0 && spDisplay >= settings.overspeedThreshold
+            NightStandbyOverlay(
+                speedDisplay = spDisplay,
+                speedUnitLabel = settings.speedUnit.label,
+                use24HourClock = settings.use24HourClock,
+                accentColor = colors.accent,
+                rubyColor = colors.rubyGauge,
+                overspeed = isOver,
+                onWake = onExitStandby
+            )
+        }
+
+        // Cinematic Startup Intro Overlay (synced with welcome voice + SFX!)
+        if (showStartupIntro) {
+            StartupIntroOverlay(
+                carBrand = settings.carBrand,
+                onFinished = onIntroFinished
             )
         }
     }

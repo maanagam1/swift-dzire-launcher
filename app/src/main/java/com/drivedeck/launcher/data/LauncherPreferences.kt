@@ -166,6 +166,13 @@ data class LauncherSettings(
     val demoDriveActive: Boolean = false,
     // Studio Voice Pack settings (default: ONLY play after Screen Off -> On!)
     val voiceEnabled: Boolean = true,
+    val voiceVolume: Float = 0.92f,
+    val useTimeBasedGreeting: Boolean = true,
+    val startupIntroEnabled: Boolean = true,
+    val uiClickSfxEnabled: Boolean = true,
+    val btAlertEnabled: Boolean = true,
+    val overspeedAlertEnabled: Boolean = true,
+    val reminderAlertEnabled: Boolean = true,
     val voicePack: BuiltInVoicePack = BuiltInVoicePack.EXECUTIVE,
     val voiceMessage: String = "Welcome to Swift Dzire. Please fasten your seat belt and drive safely. Have a wonderful journey!",
     val voiceTriggerMode: VoiceTriggerMode = VoiceTriggerMode.SCREEN_OFF_THEN_ON,
@@ -173,7 +180,7 @@ data class LauncherSettings(
     val voiceLanguage: VoiceLanguage = VoiceLanguage.EN_IN,
     val voiceRate: Float = 0.95f,
     val voicePitch: Float = 0.95f,
-    val voiceDelaySeconds: Int = 1,
+    val voiceDelaySeconds: Int = 0,
     val voiceAudioDucking: Boolean = true,
     val voiceCustomAudioUri: String? = null,
     val voiceCustomAudioName: String? = null,
@@ -375,6 +382,13 @@ class LauncherPreferences(context: Context) {
             homeDestination = prefs.getString(KEY_HOME_DEST, "Home") ?: "Home",
             demoDriveActive = false,
             voiceEnabled = prefs.getBoolean(KEY_VOICE_ENABLED, true),
+            voiceVolume = prefs.getFloat(KEY_VOICE_VOLUME, 0.92f),
+            useTimeBasedGreeting = prefs.getBoolean(KEY_TIME_GREETING, true),
+            startupIntroEnabled = prefs.getBoolean(KEY_STARTUP_INTRO, true),
+            uiClickSfxEnabled = prefs.getBoolean(KEY_UI_SFX, true),
+            btAlertEnabled = prefs.getBoolean(KEY_BT_ALERT, true),
+            overspeedAlertEnabled = prefs.getBoolean(KEY_OVERSPEED_ALERT, true),
+            reminderAlertEnabled = prefs.getBoolean(KEY_REMINDER_ALERT, true),
             voicePack = enumOrDefault(prefs.getString(KEY_VOICE_PACK, null), BuiltInVoicePack.EXECUTIVE),
             voiceMessage = prefs.getString(
                 KEY_VOICE_MESSAGE,
@@ -385,13 +399,18 @@ class LauncherPreferences(context: Context) {
             voiceLanguage = enumOrDefault(prefs.getString(KEY_VOICE_LANG, null), VoiceLanguage.EN_IN),
             voiceRate = prefs.getFloat(KEY_VOICE_RATE, 0.95f),
             voicePitch = prefs.getFloat(KEY_VOICE_PITCH, 0.95f),
-            voiceDelaySeconds = prefs.getInt(KEY_VOICE_DELAY, 1),
+            voiceDelaySeconds = prefs.getInt(KEY_VOICE_DELAY, 0),
             voiceAudioDucking = prefs.getBoolean(KEY_VOICE_DUCKING, true),
             voiceCustomAudioUri = prefs.getString(KEY_VOICE_AUDIO_URI, null),
             voiceCustomAudioName = prefs.getString(KEY_VOICE_AUDIO_NAME, null),
             voiceWakeServiceEnabled = prefs.getBoolean(KEY_VOICE_WAKE_SERVICE, true),
             voicePresets = decodePresets(prefs.getString(KEY_VOICE_PRESETS, null)) ?: LauncherSettings.defaultPresets()
         )
+    }
+
+    fun getLastReminderAlertDay(): String = prefs.getString(KEY_LAST_REMINDER_DAY, "") ?: ""
+    fun markReminderAlertDay(dayKey: String) {
+        prefs.edit().putString(KEY_LAST_REMINDER_DAY, dayKey).apply()
     }
 
     private fun save(s: LauncherSettings) {
@@ -422,6 +441,13 @@ class LauncherPreferences(context: Context) {
             .putString(KEY_WORK_DEST, s.workDestination)
             .putString(KEY_HOME_DEST, s.homeDestination)
             .putBoolean(KEY_VOICE_ENABLED, s.voiceEnabled)
+            .putFloat(KEY_VOICE_VOLUME, s.voiceVolume)
+            .putBoolean(KEY_TIME_GREETING, s.useTimeBasedGreeting)
+            .putBoolean(KEY_STARTUP_INTRO, s.startupIntroEnabled)
+            .putBoolean(KEY_UI_SFX, s.uiClickSfxEnabled)
+            .putBoolean(KEY_BT_ALERT, s.btAlertEnabled)
+            .putBoolean(KEY_OVERSPEED_ALERT, s.overspeedAlertEnabled)
+            .putBoolean(KEY_REMINDER_ALERT, s.reminderAlertEnabled)
             .putString(KEY_VOICE_PACK, s.voicePack.name)
             .putString(KEY_VOICE_MESSAGE, s.voiceMessage)
             .putString(KEY_VOICE_TRIGGER, s.voiceTriggerMode.name)
@@ -464,7 +490,7 @@ class LauncherPreferences(context: Context) {
                         QuickTileConfig(
                             slot = obj.optInt("slot", i),
                             label = obj.optString("label", "App"),
-                            action = enumOrDefault(obj.optString("action", null), QuickTileAction.ALL_APPS),
+                            action = enumOrDefault(obj.optString("action", ""), QuickTileAction.ALL_APPS),
                             packageName = pkg
                         )
                     )
@@ -548,6 +574,14 @@ class LauncherPreferences(context: Context) {
         private const val KEY_HOME_DEST = "home_dest"
 
         private const val KEY_VOICE_ENABLED = "voice_enabled"
+        private const val KEY_VOICE_VOLUME = "voice_volume"
+        private const val KEY_TIME_GREETING = "time_greeting"
+        private const val KEY_STARTUP_INTRO = "startup_intro"
+        private const val KEY_UI_SFX = "ui_sfx"
+        private const val KEY_BT_ALERT = "bt_alert"
+        private const val KEY_OVERSPEED_ALERT = "overspeed_alert"
+        private const val KEY_REMINDER_ALERT = "reminder_alert"
+        private const val KEY_LAST_REMINDER_DAY = "last_reminder_day"
         private const val KEY_VOICE_PACK = "voice_pack"
         private const val KEY_VOICE_MESSAGE = "voice_message"
         private const val KEY_VOICE_TRIGGER = "voice_trigger"

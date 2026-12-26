@@ -110,6 +110,7 @@ fun SettingsOverlay(
     onOpenTtsSettings: () -> Unit,
     onToggleWakeService: (Boolean) -> Unit,
     onEditQuickTile: (Int) -> Unit,
+    onPreviewIntro: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalDriveDeckColors.current
@@ -227,7 +228,8 @@ fun SettingsOverlay(
                         onPickCustomAudio = onPickCustomAudio,
                         onClearCustomAudio = onClearCustomAudio,
                         onOpenTtsSettings = onOpenTtsSettings,
-                        onToggleWakeService = onToggleWakeService
+                        onToggleWakeService = onToggleWakeService,
+                        onPreviewIntro = onPreviewIntro
                     )
 
                     SettingsTab.APPEARANCE -> AppearanceTab(
@@ -271,14 +273,15 @@ private fun VoicePackTab(
     onPickCustomAudio: () -> Unit,
     onClearCustomAudio: () -> Unit,
     onOpenTtsSettings: () -> Unit,
-    onToggleWakeService: (Boolean) -> Unit
+    onToggleWakeService: (Boolean) -> Unit,
+    onPreviewIntro: () -> Unit
 ) {
     val colors = LocalDriveDeckColors.current
     var newPresetName by remember { mutableStateOf("") }
 
     SectionHeader(
-        title = "Studio Welcome Voice Pack",
-        subtitle = "Pre-mastered premium male voice + luxury cabin SFX (ignition chime, seatbelt ping & reverb)"
+        title = "Studio Voice, Intro & SFX",
+        subtitle = "Independent voice volume, time-of-day greetings, cinematic startup intro, and spoken car alerts"
     )
 
     // Master Enable + Play/Stop button
@@ -319,6 +322,55 @@ private fun VoicePackTab(
                     colors = SwitchDefaults.colors(checkedTrackColor = colors.accent)
                 )
             }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        SliderRow(
+            label = "Voice Pack & Alert Volume (Independent)",
+            valueText = "${(settings.voiceVolume * 100).roundToInt()}%",
+            value = settings.voiceVolume,
+            range = 0.05f..1.0f,
+            steps = 0,
+            onValueChange = { v -> onUpdateSettings { it.copy(voiceVolume = v) } }
+        )
+    }
+
+    // Cinematic Startup Intro + Smart Event Voice Alerts + UI Click SFX
+    SettingsCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Cinematic Startup Intro", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Ruby arc sweep + headlight flash synced with welcome voice", color = colors.textMuted, fontSize = 11.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onPreviewIntro, shape = RoundedCornerShape(10.dp)) {
+                    Text("Preview", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Switch(
+                    checked = settings.startupIntroEnabled,
+                    onCheckedChange = { onUpdateSettings { s -> s.copy(startupIntroEnabled = it) } },
+                    colors = SwitchDefaults.colors(checkedTrackColor = colors.accent)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        ToggleRow("Time-Based Greeting (Morning / Evening / Night)", "Auto-picks matching Executive Male voice pack", settings.useTimeBasedGreeting) {
+            onUpdateSettings { s -> s.copy(useTimeBasedGreeting = it) }
+        }
+        ToggleRow("Luxury UI Button Click SFX", "Soft cabin tick sound on dashboard taps", settings.uiClickSfxEnabled) {
+            onUpdateSettings { s -> s.copy(uiClickSfxEnabled = it) }
+        }
+        ToggleRow("Bluetooth Connected Voice Alert", "Says \"Bluetooth connected. Ready for music.\"", settings.btAlertEnabled) {
+            onUpdateSettings { s -> s.copy(btAlertEnabled = it) }
+        }
+        ToggleRow("Overspeed Spoken Warning", "Says \"Please slow down\" above limit (35s gap)", settings.overspeedAlertEnabled) {
+            onUpdateSettings { s -> s.copy(overspeedAlertEnabled = it) }
+        }
+        ToggleRow("Daily Insurance / PUC Voice Reminder", "Once a day when expiry is 10 days or less", settings.reminderAlertEnabled) {
+            onUpdateSettings { s -> s.copy(reminderAlertEnabled = it) }
         }
     }
 
@@ -1169,5 +1221,30 @@ private fun ActionCard(
                 Text(buttonLabel, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
         }
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val colors = LocalDriveDeckColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = colors.textMuted, fontSize = 11.sp)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = colors.accent)
+        )
     }
 }

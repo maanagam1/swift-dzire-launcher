@@ -14,6 +14,7 @@ import android.speech.tts.UtteranceProgressListener
 import com.drivedeck.launcher.data.BuiltInVoicePack
 import com.drivedeck.launcher.data.LauncherPreferences
 import com.drivedeck.launcher.data.LauncherSettings
+import com.drivedeck.launcher.data.VoiceCooldown
 import com.drivedeck.launcher.data.VoiceLanguage
 import com.drivedeck.launcher.data.VoiceTriggerMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,36 +54,32 @@ class VoicePackManager(
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
+    // Fired whenever welcome greeting begins (syncs Cinematic Startup Intro!)
+    var onWelcomeStarted: (() -> Unit)? = null
+    var onWelcomeFinished: (() -> Unit)? = null
+
     init {
         initTts()
     }
 
     private fun initTts() {
-        runCatching {
-            tts = TextToSpeech(context.applicationContext, this)
-        }.onFailure {
-            _lastError.value = it.message
-        }
+        runCatching { tts = TextToSpeech(context.applicationContext, this) }
+            .onFailure { _lastError.value = it.message }
     }
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {
-                    _isSpeaking.value = true
-                }
-
+                override fun onStart(utteranceId: String?) { _isSpeaking.value = true }
                 override fun onDone(utteranceId: String?) {
                     _isSpeaking.value = false
                     abandonAudioFocus()
                 }
-
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
                     _isSpeaking.value = false
                     abandonAudioFocus()
                 }
-
                 override fun onError(utteranceId: String?, errorCode: Int) {
                     _isSpeaking.value = false
                     abandonAudioFocus()
@@ -100,7 +97,6 @@ class VoicePackManager(
             _status.value = TtsStatus.READY
             return
         }
-
         val locale = when (settings.voiceLanguage) {
             VoiceLanguage.DEFAULT -> Locale.getDefault()
             VoiceLanguage.EN_IN -> Locale("en", "IN")
@@ -119,8 +115,7 @@ class VoicePackManager(
     }
 
     fun resolveTemplate(rawText: String): String {
-        val now = Calendar.getInstance()
-        val hour = now.get(Calendar.HOUR_OF_DAY)
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val greeting = when (hour) {
             in 4..11 -> "Good morning"
             in 12..16 -> "Good afternoon"
@@ -128,22 +123,30 @@ class VoicePackManager(
             else -> "Good night"
         }
         val date = Date()
-        val timeFmt = SimpleDateFormat("h:mm a", Locale.getDefault()).format(date)
-        val dateFmt = SimpleDateFormat("d MMMM", Locale.getDefault()).format(date)
-        val dayFmt = SimpleDateFormat("EEEE", Locale.getDefault()).format(date)
-
         return rawText
             .replace("{greeting}", greeting, ignoreCase = true)
-            .replace("{time}", timeFmt, ignoreCase = true)
-            .replace("{date}", dateFmt, ignoreCase = true)
-            .replace("{day}", dayFmt, ignoreCase = true)
+            .replace("{time}", SimpleDateFormat("h:mm a", Locale.getDefault()).format(date), ignoreCase = true)
+            .replace("{date}", SimpleDateFormat("d MMMM", Locale.getDefault()).format(date), ignoreCase = true)
+            .replace("{day}", SimpleDateFormat("EEEE", Locale.getDefault()).format(date), ignoreCase = true)
             .trim()
     }
 
-    /**
-     * Call whenever the car display turns OFF (ACTION_SCREEN_OFF).
-     * Stops any ongoing voice immediately and arms the flag so the NEXT screen-on ALWAYS speaks!
-     */
+    private fun resolveWelcomeRawName(settings: LauncherSettings): String {
+        if (settings.useTimeBasedGreeting && settings.voicePack == BuiltInVoicePack.EXECUTIVE) {
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            val candidate = when (hour) {
+                in 4..11 -> "welcome_morning"
+                in 12..16 -> "welcome_afternoon"
+                in 17..20 -> "welcome_evening"
+                else -> "welcome_night"
+            }
+            if (context.resources.getIdentifier(candidate, "raw", context.packageName) != 0) {
+                return candidate
+            }
+        }
+        return settings.voicePack.rawResName
+    }
+
     fun onScreenTurnedOff() {
         stopSpeaking()
         preferences.setPendingScreenOnVoice(true)
@@ -155,63 +158,63 @@ class VoicePackManager(
 
         when (settings.voiceTriggerMode) {
             VoiceTriggerMode.SCREEN_OFF_THEN_ON -> {
-                // Only play when armed by a real SCREEN_OFF (or fresh BOOT)!
                 if (reason == TriggerReason.BOOT) {
                     preferences.setPendingScreenOnVoice(false)
                     preferences.markLastSpoken(System.currentTimeMillis())
-                    scheduleSpeak(settings, delayMs = settings.voiceDelaySeconds * 1000L)
+                    onWelcomeStarted?.invoke()
+                    scheduleSpeak(settings, delayMs = settings.voiceDelaySeconds * 1000L, isWelcome = true)
                 } else if (reason == TriggerReason.SCREEN_ON && preferences.isPendingScreenOnVoice()) {
-                    // Consume flag immediately so it will NOT replay again until next SCREEN_OFF!
                     preferences.setPendingScreenOnVoice(false)
                     preferences.markLastSpoken(System.currentTimeMillis())
-                    scheduleSpeak(settings, delayMs = settings.voiceDelaySeconds * 1000L)
+                    onWelcomeStarted?.invoke()
+                    scheduleSpeak(settings, delayMs = settings.voiceDelaySeconds * 1000L, isWelcome = true)
                 }
                 return
             }
-            VoiceTriggerMode.BOOT_ONLY -> {
-                if (reason != TriggerReason.BOOT) return
-            }
+            VoiceTriggerMode.BOOT_ONLY -> if (reason != TriggerReason.BOOT) return
             VoiceTriggerMode.EVERY_OPEN -> {
-                if (reason != TriggerReason.LAUNCHER_OPEN &&
-                    reason != TriggerReason.SCREEN_ON &&
-                    reason != TriggerReason.BOOT
-                ) return
+                if (reason != TriggerReason.LAUNCHER_OPEN && reason != TriggerReason.SCREEN_ON && reason != TriggerReason.BOOT) return
             }
         }
 
         val now = System.currentTimeMillis()
         when (settings.voiceCooldown) {
-            com.drivedeck.launcher.data.VoiceCooldown.ONCE_PER_BOOT -> {
-                if (reason != TriggerReason.BOOT && preferences.spokenThisProcess) return
-            }
+            VoiceCooldown.ONCE_PER_BOOT -> if (reason != TriggerReason.BOOT && preferences.spokenThisProcess) return
             else -> {
-                val cooldownMs = if (reason == TriggerReason.BOOT) 0L else settings.voiceCooldown.cooldownMs
-                if (cooldownMs > 0L && now - preferences.getLastSpoken() < cooldownMs) return
+                val cd = if (reason == TriggerReason.BOOT) 0L else settings.voiceCooldown.cooldownMs
+                if (cd > 0L && now - preferences.getLastSpoken() < cd) return
             }
         }
-
         preferences.markLastSpoken(now)
-        scheduleSpeak(settings, delayMs = settings.voiceDelaySeconds * 1000L)
+        onWelcomeStarted?.invoke()
+        scheduleSpeak(settings, delayMs = settings.voiceDelaySeconds * 1000L, isWelcome = true)
     }
 
-    /**
-     * Immediately plays the selected studio voice pack (or previews a specific built-in pack / text).
-     */
     fun speakNow(overrideText: String? = null) {
         val settings = preferences.settings.value
-        scheduleSpeak(settings, delayMs = 0L, overrideText = overrideText)
+        scheduleSpeak(settings, delayMs = 0L, overrideText = overrideText, isWelcome = false)
     }
 
     fun previewBuiltInPack(pack: BuiltInVoicePack) {
         val settings = preferences.settings.value
         stopSpeaking()
         if (pack.rawResName.isNotBlank()) {
-            playRawResource(pack.rawResName, settings.voiceAudioDucking)
+            playRawResource(pack.rawResName, settings, isWelcome = false)
         } else if (pack == BuiltInVoicePack.CUSTOM_AUDIO && !settings.voiceCustomAudioUri.isNullOrBlank()) {
-            playCustomAudio(settings.voiceCustomAudioUri, settings.voiceAudioDucking)
+            playCustomAudio(settings.voiceCustomAudioUri, settings)
         } else {
             speakTts(resolveTemplate(settings.voiceMessage), settings)
         }
+    }
+
+    /**
+     * Plays a studio event voice alert (Bluetooth Connected, Overspeed, Insurance/PUC reminder)
+     * using the user's dedicated Voice Pack Volume slider!
+     */
+    fun playEventAlert(rawResName: String) {
+        val settings = preferences.settings.value
+        if (_isSpeaking.value) return // Don't cut off welcome voice!
+        playRawResource(rawResName, settings, isWelcome = false)
     }
 
     fun stopSpeaking() {
@@ -230,16 +233,17 @@ class VoicePackManager(
     private fun scheduleSpeak(
         settings: LauncherSettings,
         delayMs: Long,
-        overrideText: String? = null
+        overrideText: String? = null,
+        isWelcome: Boolean = false
     ) {
         pendingSpeakRunnable?.let { mainHandler.removeCallbacks(it) }
         val runnable = Runnable {
             when {
                 overrideText != null -> speakTts(resolveTemplate(overrideText), settings)
                 settings.voicePack.rawResName.isNotBlank() ->
-                    playRawResource(settings.voicePack.rawResName, settings.voiceAudioDucking)
+                    playRawResource(resolveWelcomeRawName(settings), settings, isWelcome = isWelcome)
                 settings.voicePack == BuiltInVoicePack.CUSTOM_AUDIO && !settings.voiceCustomAudioUri.isNullOrBlank() ->
-                    playCustomAudio(settings.voiceCustomAudioUri, settings.voiceAudioDucking)
+                    playCustomAudio(settings.voiceCustomAudioUri, settings)
                 else -> {
                     val message = resolveTemplate(settings.voiceMessage)
                     if (message.isNotBlank()) speakTts(message, settings)
@@ -247,28 +251,25 @@ class VoicePackManager(
             }
         }
         pendingSpeakRunnable = runnable
-        if (delayMs > 0L) {
-            mainHandler.postDelayed(runnable, delayMs)
-        } else {
-            mainHandler.post(runnable)
-        }
+        if (delayMs > 0L) mainHandler.postDelayed(runnable, delayMs) else mainHandler.post(runnable)
     }
 
-    private fun playRawResource(resName: String, duckAudio: Boolean) {
+    private fun playRawResource(resName: String, settings: LauncherSettings, isWelcome: Boolean) {
         val resId = context.resources.getIdentifier(resName, "raw", context.packageName)
         if (resId == 0) {
-            _lastError.value = "Studio voice resource missing: $resName"
+            _lastError.value = "Audio resource missing: $resName"
             return
         }
         runCatching {
             mediaPlayer?.release()
-            if (duckAudio) requestAudioFocus()
+            if (settings.voiceAudioDucking) requestAudioFocus()
             val player = MediaPlayer.create(context, resId)
             if (player == null) {
-                _lastError.value = "Could not load studio audio"
+                _lastError.value = "Could not load audio: $resName"
                 abandonAudioFocus()
                 return
             }
+            val vol = settings.voiceVolume.coerceIn(0f, 1f)
             mediaPlayer = player.apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
@@ -276,18 +277,20 @@ class VoicePackManager(
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .build()
                 )
+                setVolume(vol, vol)
                 setOnCompletionListener {
                     _isSpeaking.value = false
                     abandonAudioFocus()
                     it.release()
                     mediaPlayer = null
+                    if (isWelcome) onWelcomeFinished?.invoke()
                 }
                 setOnErrorListener { mp, _, _ ->
                     _isSpeaking.value = false
                     abandonAudioFocus()
                     mp.release()
                     mediaPlayer = null
-                    _lastError.value = "Playback error on studio voice pack"
+                    _lastError.value = "Playback error on $resName"
                     true
                 }
                 _isSpeaking.value = true
@@ -296,21 +299,20 @@ class VoicePackManager(
             }
         }.onFailure {
             _isSpeaking.value = false
-            _lastError.value = it.message ?: "Unable to play studio voice"
+            _lastError.value = it.message ?: "Unable to play audio"
             abandonAudioFocus()
         }
     }
 
     private fun speakTts(text: String, settings: LauncherSettings) {
-        val engine = tts
-        if (engine == null) {
-            _lastError.value = "Voice engine is not ready yet"
-            return
-        }
+        val engine = tts ?: return
         applyVoiceSettings(settings)
         if (settings.voiceAudioDucking) requestAudioFocus()
         _isSpeaking.value = true
-        val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+        val params = android.os.Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, settings.voiceVolume.coerceIn(0f, 1f))
+        }
+        val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, UUID.randomUUID().toString())
         if (result == TextToSpeech.ERROR) {
             _isSpeaking.value = false
             _lastError.value = "Could not speak text. Check TTS settings."
@@ -320,10 +322,11 @@ class VoicePackManager(
         }
     }
 
-    private fun playCustomAudio(uriString: String, duckAudio: Boolean) {
+    private fun playCustomAudio(uriString: String, settings: LauncherSettings) {
         runCatching {
             mediaPlayer?.release()
-            if (duckAudio) requestAudioFocus()
+            if (settings.voiceAudioDucking) requestAudioFocus()
+            val vol = settings.voiceVolume.coerceIn(0f, 1f)
             mediaPlayer = MediaPlayer().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
@@ -332,6 +335,7 @@ class VoicePackManager(
                         .build()
                 )
                 setDataSource(context, Uri.parse(uriString))
+                setVolume(vol, vol)
                 setOnCompletionListener {
                     _isSpeaking.value = false
                     abandonAudioFocus()
@@ -368,17 +372,12 @@ class VoicePackManager(
                             .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                             .build()
-                    )
-                    .build()
+                    ).build()
                 audioFocusRequest = request
                 audioManager.requestAudioFocus(request)
             } else {
                 @Suppress("DEPRECATION")
-                audioManager.requestAudioFocus(
-                    null,
-                    AudioManager.STREAM_MUSIC,
-                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
-                )
+                audioManager.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             }
         }
     }
@@ -401,9 +400,5 @@ class VoicePackManager(
         tts = null
     }
 
-    enum class TriggerReason {
-        BOOT,
-        SCREEN_ON,
-        LAUNCHER_OPEN
-    }
+    enum class TriggerReason { BOOT, SCREEN_ON, LAUNCHER_OPEN }
 }

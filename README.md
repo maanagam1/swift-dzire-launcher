@@ -1,17 +1,18 @@
-# Swift Dzire Luxury Car Launcher (`v1.2.0`)
+# Swift Dzire Luxury Car Launcher (`v1.4.0`)
 
-Aapke reference design ke exact **warm obsidian + champagne gold + ruby dotted arc** luxury bento style me bana native **Kotlin + Jetpack Compose** Android car launcher — with **spinning Swift Dzire alloy wheels**, **live Weather & AQI**, **smart volume bar**, **Insurance + PUC date reminders**, **night highway dimmer**, **car body color picker**, and **3 studio-mastered male voice + SFX packs** offline inside the APK!
+Native **Kotlin + Jetpack Compose** car Android launcher built for **Maruti Suzuki Swift Dzire** head units (`Android 7.0+ / API 24–34`, HD scaling enabled with `anyDensity` & hardware acceleration).
 
-## What's New in `v1.2.0`
-- **Live Weather & AQI (Open-Meteo, Free / No API Key):** GPS location se har 15 min me real `Temperature`, `Weather Icon` (Clear/Cloudy/Rain/Storm), aur `AQI` color bar auto-update hota hai (offline cached fallback). Tap card to refresh anytime!
-- **Smart `− | Mute | +` Volume Strip:** Physical knob ke bina bhi driving me ek tap me volume down/up ya mute karein.
-- **Real Date-Based `Insurance & PUC` Countdown:** Actual expiry dates pick karein (`DatePickerDialog`) — app khud days countdown dikhata hai (≤30d amber, ≤15d ruby red warning).
-- **Night Highway Screen Dimmer:** Auto-dim (`7 PM – 6 AM`) + manual `0–65%` dimmer slider + 3-state `Light` tile (**Night → Dimmed → Day**).
-- **One-Tap `Voice Mic` Button:** `Map` card me Google Assistant / Voice Navigation Search shortcut.
-- **Swift Dzire Exact Car Color Picker:** *Silky Silver, Pearl White, Gallant Red, Oxford Blue, Magma Grey, Midnight Black*.
-- **Smart Voice Cooldown:** Default `20 min` (ya `1 hr` / `Once per Boot` / `Always`), taaki Maps ya call ke baad baar-baar replay na ho.
-- **Cleaner Luxury Home Screen:** `Demo` button **Settings › Speed & Dash** me move kar diya hai, duplicate voice icon hata kar sirf Clock card par rakha hai, aur live **`drive` timer** (`trip | drive | max | dir`) add kiya hai.
+## What's New in `v1.4.0`
+- **Cinematic Startup Intro (`StartupIntroOverlay.kt`):** ~3.1s luxury showroom intro synced right with the ignition SFX & welcome voice — sweeping ruby dotted arc → Swift Dzire sedan fade-in → **golden headlight flash ON** → Champagne Gold emblem reveal! Tap anywhere to skip, or tap **Preview** in Voice Pack settings.
+- **Minimal Night Standby Mode (`NightStandbyOverlay.kt`):** 1-tap **Moon button** on top bar launches pure OLED black screensaver with large dim Clock + live `km/h` speedometer arc for glare-free night highway drives. Tap anywhere to wake!
+- **Live Wi-Fi & Bluetooth Connected Status Dots (`SystemStatusMonitor.kt`):** Real-time top-bar dots show Wi-Fi/Hotspot and Bluetooth phone connection status instantly.
+- **Dedicated Voice Pack Volume Slider (`0%–100%`):** Independent loudness control for welcome voice, event alerts, and UI chimes.
+- **Luxury UI Click SFX (`SoundFxManager.kt`):** Zero-latency `SoundPool` soft cabin click ticks + crystal BT & overspeed chimes.
+- **Smart Event-Based Studio Male Voice Alerts (`res/raw/`):**
+  - **Time-Based Greetings:** `welcome_morning.mp3`, `welcome_afternoon.mp3`, `welcome_evening.mp3`, `welcome_night.mp3` (auto-picked by hour!)
+  - **Bluetooth Connected:** `alert_bt_connected.mp3` (*"Bluetooth connected. Ready for music."*)
+  - **Overspeed Warning:** `alert_overspeed.mp3` (*"Please slow down. You have exceeded the speed limit."*, 35s debounce)
+  - **Daily Expiry Reminders:** `alert_insurance_due.mp3` & `alert_puc_due.mp3` (plays once per day if ≤ 10 days left!)
 
 ## Download APK
-
-`releases/SwiftDzireLauncher.apk` (~17 MB, `versionCode=3`, `versionName=1.2.0`)
+`releases/SwiftDzireLauncher.apk` (`versionCode=5`, `versionName=1.4.0`)

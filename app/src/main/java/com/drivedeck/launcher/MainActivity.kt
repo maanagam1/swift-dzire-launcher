@@ -30,12 +30,14 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.drivedeck.launcher.data.AppInfo
 import com.drivedeck.launcher.data.BuiltInVoicePack
+import com.drivedeck.launcher.data.LauncherSettings
 import com.drivedeck.launcher.data.QuickTileAction
 import com.drivedeck.launcher.data.QuickTileConfig
 import com.drivedeck.launcher.data.ThemeMode
 import com.drivedeck.launcher.data.WallpaperPreset
 import com.drivedeck.launcher.service.MediaControllerBridge
 import com.drivedeck.launcher.service.ScreenWakeService
+import com.drivedeck.launcher.service.SystemStatusMonitor
 import com.drivedeck.launcher.service.VoicePackManager
 import com.drivedeck.launcher.service.WeatherAqiRepository
 import com.drivedeck.launcher.ui.screens.HomeScreen
@@ -44,14 +46,20 @@ import com.drivedeck.launcher.ui.theme.DriveDeckTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var app: DriveDeckApp
+    private lateinit var statusMonitor: SystemStatusMonitor
     private val installedAppsFlow = MutableStateFlow<List<AppInfo>>(emptyList())
     private val showDrawerState = mutableStateOf(false)
     private val showSettingsState = mutableStateOf(false)
     private val showEditStatsState = mutableStateOf(false)
+    private val showStandbyState = mutableStateOf(false)
+    private val showStartupIntroState = mutableStateOf(false)
     private val isMutedState = mutableStateOf(false)
     private val isRefreshingWeatherState = mutableStateOf(false)
     private val settingsTabState = mutableStateOf(SettingsTab.VOICE_PACK)
@@ -59,7 +67,6 @@ class MainActivity : ComponentActivity() {
     private var screenReceiverRegistered = false
     private var previousMusicVolume: Int = 8
 
-    // Exact Screen-Off → Screen-On receiver!
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -72,7 +79,11 @@ class MainActivity : ComponentActivity() {
 
     private val roleHomeLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) { /* Result handled by Android system */ }
+    ) { /* handled by system */ }
+
+    private val btPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { statusMonitor.refreshAll() }
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -120,6 +131,28 @@ class MainActivity : ComponentActivity() {
         applyBrightnessPreference()
         syncMuteState()
 
+        statusMonitor = SystemStatusMonitor(this) {
+            // Fires when a phone connects over Bluetooth!
+            if (app.preferences.settings.value.btAlertEnabled) {
+                app.voicePackManager.playEventAlert("alert_bt_connected")
+            }
+        }
+        statusMonitor.start()
+        requestBtPermissionIfNeeded()
+
+        // Sync Cinematic Startup Intro with the welcome voice pack!
+        app.voicePackManager.onWelcomeStarted = {
+            runOnUiThread {
+                if (app.preferences.settings.value.startupIntroEnabled) {
+                    showStartupIntroState.value = true
+                }
+            }
+        }
+        // Speak daily Insurance / PUC expiry reminder right after welcome finishes (once per day max!)
+        app.voicePackManager.onWelcomeFinished = {
+            runOnUiThread { checkDailyReminderVoiceAlert() }
+        }
+
         val s = app.preferences.settings.value
         if (s.voiceEnabled && s.voiceWakeServiceEnabled) {
             ScreenWakeService.start(this)
@@ -137,12 +170,13 @@ class MainActivity : ComponentActivity() {
         startGpsIfPermitted()
         startPeriodicWeatherRefresh()
 
-        // Plays on fresh app/boot launch ONLY if pending flag is true (armed by screen-off / boot)
+        // Trigger welcome voice + cinematic startup intro on fresh launch/boot
         app.voicePackManager.triggerGreeting(VoicePackManager.TriggerReason.SCREEN_ON)
 
         setContent {
             val settings by app.preferences.settings.collectAsState()
             val gpsState by app.gpsSpeedManager.state.collectAsState()
+            val connectivity by statusMonitor.state.collectAsState()
             val tripMeters by app.preferences.tripMeters.collectAsState()
             val maxSpeedKmh by app.preferences.maxSpeedKmh.collectAsState()
             val mediaState by MediaControllerBridge.state.collectAsState()
@@ -154,6 +188,8 @@ class MainActivity : ComponentActivity() {
             val showDrawer by showDrawerState
             val showSettings by showSettingsState
             val showEditStats by showEditStatsState
+            val showStandby by showStandbyState
+            val showStartupIntro by showStartupIntroState
             val isMuted by isMutedState
             val isRefreshingWeather by isRefreshingWeatherState
             val initialTab by settingsTabState
@@ -162,7 +198,8 @@ class MainActivity : ComponentActivity() {
                 app.voicePackManager.resolveTemplate(settings.voiceMessage)
             }
 
-            BackHandler(enabled = showDrawer || showSettings || showEditStats) {
+            BackHandler(enabled = showStandby || showDrawer || showSettings || showEditStats) {
+                showStandbyState.value = false
                 showDrawerState.value = false
                 showSettingsState.value = false
                 showEditStatsState.value = false
@@ -172,6 +209,7 @@ class MainActivity : ComponentActivity() {
                 HomeScreen(
                     settings = settings,
                     gpsState = gpsState,
+                    connectivity = connectivity,
                     tripMeters = tripMeters,
                     maxSpeedKmh = maxSpeedKmh,
                     mediaState = mediaState,
@@ -185,44 +223,67 @@ class MainActivity : ComponentActivity() {
                     showDrawer = showDrawer,
                     showSettings = showSettings,
                     showEditStats = showEditStats,
+                    showStandby = showStandby,
+                    showStartupIntro = showStartupIntro,
                     initialSettingsTab = initialTab,
-                    onSetShowDrawer = { showDrawerState.value = it },
+                    onSetShowDrawer = { app.soundFxManager.playUiTick(); showDrawerState.value = it },
                     onOpenSettings = { tab ->
+                        app.soundFxManager.playUiTick()
                         settingsTabState.value = tab
                         showSettingsState.value = true
                     },
-                    onCloseSettings = { showSettingsState.value = false },
-                    onSetShowEditStats = { showEditStatsState.value = it },
+                    onCloseSettings = { app.soundFxManager.playUiTick(); showSettingsState.value = false },
+                    onSetShowEditStats = { app.soundFxManager.playUiTick(); showEditStatsState.value = it },
+                    onEnterStandby = { app.soundFxManager.playUiTick(); showStandbyState.value = true },
+                    onExitStandby = { app.soundFxManager.playUiTick(); showStandbyState.value = false },
+                    onIntroFinished = { showStartupIntroState.value = false },
+                    onPreviewIntro = {
+                        app.soundFxManager.playUiTick()
+                        showSettingsState.value = false
+                        showStartupIntroState.value = true
+                        app.voicePackManager.speakNow()
+                    },
+                    onOverspeedCrossed = {
+                        app.voicePackManager.playEventAlert("alert_overspeed")
+                    },
                     onSaveVehicleStats = { insMs, pucMs, work, home ->
+                        app.soundFxManager.playUiTick()
                         app.preferences.update {
                             it.copy(insuranceExpiryMs = insMs, pucExpiryMs = pucMs, workDestination = work, homeDestination = home)
                         }
                     },
-                    onRefreshWeatherNow = { refreshWeatherAqi(force = true) },
+                    onRefreshWeatherNow = { app.soundFxManager.playUiTick(); refreshWeatherAqi(force = true) },
                     onUpdateSettings = { transform ->
                         app.preferences.update(transform)
                         app.voicePackManager.applyVoiceSettings(app.preferences.settings.value)
                         applyBrightnessPreference()
                     },
-                    onSaveQuickTile = { config -> app.preferences.updateQuickTile(config.slot, config) },
-                    onExecuteQuickTile = { tile -> executeQuickTile(tile) },
-                    onLaunchApp = { info -> app.appRepository.launchApp(info) },
-                    onTogglePin = { pkg -> app.preferences.togglePinnedApp(pkg) },
-                    onRefreshApps = { loadApps(force = true) },
+                    onSaveQuickTile = { config ->
+                        app.soundFxManager.playUiTick()
+                        app.preferences.updateQuickTile(config.slot, config)
+                    },
+                    onExecuteQuickTile = { tile ->
+                        app.soundFxManager.playUiTick()
+                        executeQuickTile(tile)
+                    },
+                    onLaunchApp = { info -> app.soundFxManager.playUiTick(); app.appRepository.launchApp(info) },
+                    onTogglePin = { pkg -> app.soundFxManager.playUiTick(); app.preferences.togglePinnedApp(pkg) },
+                    onRefreshApps = { app.soundFxManager.playUiTick(); loadApps(force = true) },
                     onOpenNavigation = {
+                        app.soundFxManager.playUiTick()
                         if (!app.appRepository.launchNavigationApp()) showDrawerState.value = true
                     },
-                    onNavigateToDestination = { query -> openGoogleMapsQuery(query) },
-                    onVoiceSearch = { startVoiceNavigationSearch() },
-                    onToggleMute = { toggleMuteMedia() },
-                    onVolumeDown = { adjustMediaVolume(AudioManager.ADJUST_LOWER) },
-                    onVolumeUp = { adjustMediaVolume(AudioManager.ADJUST_RAISE) },
+                    onNavigateToDestination = { query -> app.soundFxManager.playUiTick(); openGoogleMapsQuery(query) },
+                    onVoiceSearch = { app.soundFxManager.playUiTick(); startVoiceNavigationSearch() },
+                    onToggleMute = { app.soundFxManager.playUiTick(); toggleMuteMedia() },
+                    onVolumeDown = { app.soundFxManager.playUiTick(); adjustMediaVolume(AudioManager.ADJUST_LOWER) },
+                    onVolumeUp = { app.soundFxManager.playUiTick(); adjustMediaVolume(AudioManager.ADJUST_RAISE) },
                     onPlayVoicePack = {
-                        if (isSpeaking) app.voicePackManager.stopSpeaking()
-                        else app.voicePackManager.speakNow()
+                        app.soundFxManager.playUiTick()
+                        if (isSpeaking) app.voicePackManager.stopSpeaking() else app.voicePackManager.speakNow()
                     },
-                    onPreviewBuiltInPack = { pack -> app.voicePackManager.previewBuiltInPack(pack) },
-                    onTestVoice = { override -> app.voicePackManager.speakNow(override) },
+                    onPreviewBuiltInPack = { pack -> app.soundFxManager.playUiTick(); app.voicePackManager.previewBuiltInPack(pack) },
+                    onTestVoice = { override -> app.soundFxManager.playUiTick(); app.voicePackManager.speakNow(override) },
                     onStopVoice = { app.voicePackManager.stopSpeaking() },
                     onPickCustomAudio = { runCatching { customAudioPickerLauncher.launch(arrayOf("audio/*")) } },
                     onClearCustomAudio = {
@@ -231,17 +292,17 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onPickCustomWallpaper = { runCatching { customWallpaperPickerLauncher.launch(arrayOf("image/*")) } },
-                    onResetTrip = { app.preferences.resetTripStats() },
+                    onResetTrip = { app.soundFxManager.playUiTick(); app.preferences.resetTripStats() },
                     onRequestLocation = { requestLocationPermissions() },
-                    onOpenHomePicker = { openHomeLauncherPicker() },
+                    onOpenHomePicker = { app.soundFxManager.playUiTick(); openHomeLauncherPicker() },
                     onOpenMediaAccess = { openNotificationListenerSettings() },
                     onOpenTtsSettings = { openTtsSystemSettings() },
                     onToggleWakeService = { enabled ->
                         if (enabled) ScreenWakeService.start(this) else ScreenWakeService.stop(this)
                     },
-                    onMediaPrev = { MediaControllerBridge.previous(this) },
-                    onMediaPlayPause = { MediaControllerBridge.playPause(this) },
-                    onMediaNext = { MediaControllerBridge.next(this) }
+                    onMediaPrev = { app.soundFxManager.playUiTick(); MediaControllerBridge.previous(this) },
+                    onMediaPlayPause = { app.soundFxManager.playUiTick(); MediaControllerBridge.playPause(this) },
+                    onMediaNext = { app.soundFxManager.playUiTick(); MediaControllerBridge.next(this) }
                 )
             }
         }
@@ -252,15 +313,13 @@ class MainActivity : ComponentActivity() {
         showDrawerState.value = false
         showSettingsState.value = false
         showEditStatsState.value = false
+        showStandbyState.value = false
     }
 
     override fun onStop() {
         super.onStop()
-        // Fallback for car head units that put display to sleep without sending broadcast to foreground activity
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        if (!pm.isInteractive) {
-            app.voicePackManager.onScreenTurnedOff()
-        }
+        if (!pm.isInteractive) app.voicePackManager.onScreenTurnedOff()
     }
 
     override fun onResume() {
@@ -268,10 +327,10 @@ class MainActivity : ComponentActivity() {
         enableImmersiveFullscreen()
         applyBrightnessPreference()
         syncMuteState()
+        statusMonitor.refreshAll()
         MediaControllerBridge.syncAccessStatus(this)
         startGpsIfPermitted()
         refreshWeatherAqi(force = false)
-        // If user chose EVERY_OPEN mode it plays; in default SCREEN_OFF_THEN_ON mode it ONLY plays if pending flag is true!
         app.voicePackManager.triggerGreeting(VoicePackManager.TriggerReason.LAUNCHER_OPEN)
         if (app.preferences.isPendingScreenOnVoice()) {
             app.voicePackManager.triggerGreeting(VoicePackManager.TriggerReason.SCREEN_ON)
@@ -283,8 +342,38 @@ class MainActivity : ComponentActivity() {
             runCatching { unregisterReceiver(screenReceiver) }
             screenReceiverRegistered = false
         }
+        statusMonitor.stop()
         app.gpsSpeedManager.stop()
         super.onDestroy()
+    }
+
+    private fun checkDailyReminderVoiceAlert() {
+        val s = app.preferences.settings.value
+        if (!s.reminderAlertEnabled || !s.voiceEnabled) return
+        val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        if (app.preferences.getLastReminderAlertDay() == todayKey) return
+
+        val insDays = LauncherSettings.daysRemaining(s.insuranceExpiryMs)
+        val pucDays = LauncherSettings.daysRemaining(s.pucExpiryMs)
+        when {
+            insDays <= 10 -> {
+                app.preferences.markReminderAlertDay(todayKey)
+                app.voicePackManager.playEventAlert("alert_insurance_due")
+            }
+            pucDays <= 10 -> {
+                app.preferences.markReminderAlertDay(todayKey)
+                app.voicePackManager.playEventAlert("alert_puc_due")
+            }
+        }
+    }
+
+    private fun requestBtPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                runCatching { btPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT) }
+            }
+        }
     }
 
     private fun applyBrightnessPreference() {
@@ -309,9 +398,7 @@ class MainActivity : ComponentActivity() {
             }
             QuickTileAction.CUSTOM_APP -> {
                 val pkg = tile.packageName
-                if (pkg.isNullOrBlank() || !app.appRepository.launchByPackage(pkg)) {
-                    showDrawerState.value = true
-                }
+                if (pkg.isNullOrBlank() || !app.appRepository.launchByPackage(pkg)) showDrawerState.value = true
             }
         }
     }
@@ -450,25 +537,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * Tries RoleManager (Android 10+), then ACTION_HOME_SETTINGS, then system Home chooser fallback
-     * so it works reliably on aftermarket car Android head units!
-     */
     private fun openHomeLauncherPicker() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val rm = getSystemService(RoleManager::class.java)
             if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
-                val launched = runCatching {
-                    roleHomeLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_HOME))
-                    true
-                }.getOrDefault(false)
+                val launched = runCatching { roleHomeLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_HOME)); true }.getOrDefault(false)
                 if (launched) return
             }
         }
-        val openedSettings = runCatching {
-            startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            true
-        }.getOrDefault(false)
+        val openedSettings = runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
         if (!openedSettings) {
             val homeIntent = Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_HOME)
