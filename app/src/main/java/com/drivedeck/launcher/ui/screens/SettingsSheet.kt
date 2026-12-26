@@ -1,0 +1,1008 @@
+package com.drivedeck.launcher.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.drivedeck.launcher.data.AccentPreset
+import com.drivedeck.launcher.data.BuiltInVoicePack
+import com.drivedeck.launcher.data.LauncherPreferences
+import com.drivedeck.launcher.data.LauncherSettings
+import com.drivedeck.launcher.data.SpeedUnit
+import com.drivedeck.launcher.data.ThemeMode
+import com.drivedeck.launcher.data.VoiceLanguage
+import com.drivedeck.launcher.data.VoicePreset
+import com.drivedeck.launcher.data.VoiceTriggerMode
+import com.drivedeck.launcher.data.WallpaperPreset
+import com.drivedeck.launcher.service.TtsStatus
+import com.drivedeck.launcher.ui.theme.LocalDriveDeckColors
+import java.util.UUID
+import kotlin.math.roundToInt
+
+enum class SettingsTab(val label: String, val icon: ImageVector) {
+    VOICE_PACK("Voice Pack", Icons.Rounded.RecordVoiceOver),
+    APPEARANCE("Theme & Look", Icons.Rounded.Palette),
+    DASHBOARD("Fuel & Dash", Icons.Rounded.Speed),
+    SYSTEM("System", Icons.Rounded.Settings)
+}
+
+@Composable
+fun SettingsOverlay(
+    initialTab: SettingsTab,
+    settings: LauncherSettings,
+    ttsStatus: TtsStatus,
+    isSpeaking: Boolean,
+    voiceLastError: String?,
+    previewResolvedText: String,
+    mediaAccessGranted: Boolean,
+    locationGranted: Boolean,
+    onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onPreviewBuiltInPack: (BuiltInVoicePack) -> Unit,
+    onTestVoice: (String?) -> Unit,
+    onStopVoice: () -> Unit,
+    onPickCustomAudio: () -> Unit,
+    onClearCustomAudio: () -> Unit,
+    onPickCustomWallpaper: () -> Unit,
+    onResetTrip: () -> Unit,
+    onOpenHomePicker: () -> Unit,
+    onRequestLocation: () -> Unit,
+    onOpenMediaAccess: () -> Unit,
+    onOpenTtsSettings: () -> Unit,
+    onToggleWakeService: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalDriveDeckColors.current
+    var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xDE070404))
+            .clickable(enabled = false) {}
+            .padding(16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(24.dp))
+                .background(colors.cardBgElevated)
+                .border(1.dp, colors.cardBorder, RoundedCornerShape(24.dp))
+        ) {
+            // Left Sidebar
+            Column(
+                modifier = Modifier
+                    .width(206.dp)
+                    .fillMaxHeight()
+                    .background(colors.dockBg)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = "SWIFT DZIRE",
+                        color = colors.accent,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.6.sp
+                    )
+                    Text(
+                        text = "Cockpit Settings",
+                        color = colors.textMuted,
+                        fontSize = 11.sp
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    SettingsTab.entries.forEach { tab ->
+                        val selected = tab == activeTab
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (selected) colors.accent.copy(alpha = 0.16f) else Color.Transparent
+                                )
+                                .border(
+                                    width = if (selected) 1.dp else 0.dp,
+                                    color = if (selected) colors.accent.copy(alpha = 0.5f) else Color.Transparent,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { activeTab = tab }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = if (selected) colors.accent else colors.textSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = tab.label,
+                                color = if (selected) colors.textPrimary else colors.textSecondary,
+                                fontSize = 14.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent,
+                        contentColor = Color(0xFF171109)
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Done", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // Right Scrollable Content
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                when (activeTab) {
+                    SettingsTab.VOICE_PACK -> VoicePackTab(
+                        settings = settings,
+                        ttsStatus = ttsStatus,
+                        isSpeaking = isSpeaking,
+                        voiceLastError = voiceLastError,
+                        previewResolvedText = previewResolvedText,
+                        onUpdateSettings = onUpdateSettings,
+                        onPreviewBuiltInPack = onPreviewBuiltInPack,
+                        onTestVoice = onTestVoice,
+                        onStopVoice = onStopVoice,
+                        onPickCustomAudio = onPickCustomAudio,
+                        onClearCustomAudio = onClearCustomAudio,
+                        onOpenTtsSettings = onOpenTtsSettings,
+                        onToggleWakeService = onToggleWakeService
+                    )
+
+                    SettingsTab.APPEARANCE -> AppearanceTab(
+                        settings = settings,
+                        onUpdateSettings = onUpdateSettings,
+                        onPickCustomWallpaper = onPickCustomWallpaper
+                    )
+
+                    SettingsTab.DASHBOARD -> DashboardTab(
+                        settings = settings,
+                        onUpdateSettings = onUpdateSettings,
+                        onResetTrip = onResetTrip
+                    )
+
+                    SettingsTab.SYSTEM -> SystemTab(
+                        mediaAccessGranted = mediaAccessGranted,
+                        locationGranted = locationGranted,
+                        onOpenHomePicker = onOpenHomePicker,
+                        onRequestLocation = onRequestLocation,
+                        onOpenMediaAccess = onOpenMediaAccess,
+                        onOpenTtsSettings = onOpenTtsSettings
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoicePackTab(
+    settings: LauncherSettings,
+    ttsStatus: TtsStatus,
+    isSpeaking: Boolean,
+    voiceLastError: String?,
+    previewResolvedText: String,
+    onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onPreviewBuiltInPack: (BuiltInVoicePack) -> Unit,
+    onTestVoice: (String?) -> Unit,
+    onStopVoice: () -> Unit,
+    onPickCustomAudio: () -> Unit,
+    onClearCustomAudio: () -> Unit,
+    onOpenTtsSettings: () -> Unit,
+    onToggleWakeService: (Boolean) -> Unit
+) {
+    val colors = LocalDriveDeckColors.current
+    var newPresetName by remember { mutableStateOf("") }
+
+    SectionHeader(
+        title = "Studio Welcome Voice Pack",
+        subtitle = "Pre-mastered premium male voice + luxury cabin SFX (ignition chime, seatbelt ping & reverb)"
+    )
+
+    // Master Enable + Play/Stop button
+    SettingsCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Play Welcome Voice on Car Start", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(
+                    text = (if (voiceLastError != null) voiceLastError else "Active: ${settings.voicePack.label}"),
+                    color = if (voiceLastError != null) colors.danger else colors.accent,
+                    fontSize = 12.sp
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = { if (isSpeaking) onStopVoice() else onTestVoice(null) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isSpeaking) colors.danger else colors.accent,
+                        contentColor = if (isSpeaking) Color.White else Color(0xFF171109)
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(if (isSpeaking) "Stop" else "Play Now", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Switch(
+                    checked = settings.voiceEnabled,
+                    onCheckedChange = { enabled -> onUpdateSettings { it.copy(voiceEnabled = enabled) } },
+                    colors = SwitchDefaults.colors(checkedTrackColor = colors.accent)
+                )
+            }
+        }
+    }
+
+    // Studio Pre-Rendered Male Voice + SFX Packs Picker
+    SettingsCard {
+        Text(
+            text = "Choose Studio Male Voice (No Robotic TTS!)",
+            color = colors.textPrimary,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp
+        )
+        Text(
+            text = "\"Welcome to Swift Dzire. Please fasten your seat belt and drive safely. Have a wonderful journey!\"",
+            color = colors.textSecondary,
+            fontSize = 12.sp
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        BuiltInVoicePack.entries.forEach { pack ->
+            val selected = settings.voicePack == pack
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (selected) colors.accent.copy(alpha = 0.14f) else colors.trackBg.copy(alpha = 0.55f))
+                    .border(
+                        width = if (selected) 1.5.dp else 1.dp,
+                        color = if (selected) colors.accent else Color.Transparent,
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    .clickable {
+                        onUpdateSettings { it.copy(voicePack = pack) }
+                        if (pack == BuiltInVoicePack.CUSTOM_AUDIO && settings.voiceCustomAudioUri.isNullOrBlank()) {
+                            onPickCustomAudio()
+                        }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (selected) Icons.Rounded.GraphicEq else Icons.Rounded.RecordVoiceOver,
+                    contentDescription = null,
+                    tint = if (selected) colors.accent else colors.textMuted,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(pack.label, color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(pack.subtitle, color = colors.textMuted, fontSize = 11.sp)
+                }
+                if (pack.rawResName.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.accent.copy(alpha = 0.2f))
+                            .clickable { onPreviewBuiltInPack(pack) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Preview", tint = colors.accent, modifier = Modifier.size(20.dp))
+                    }
+                }
+                if (selected) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+
+    // Trigger Mode & Background Screen-On Listener
+    SettingsCard {
+        Text("When to Play", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Spacer(modifier = Modifier.height(6.dp))
+        VoiceTriggerMode.entries.forEach { mode ->
+            val selected = settings.voiceTriggerMode == mode
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 3.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (selected) colors.accent.copy(alpha = 0.14f) else colors.trackBg.copy(alpha = 0.45f))
+                    .clickable { onUpdateSettings { it.copy(voiceTriggerMode = mode) } }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(mode.label, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(mode.description, color = colors.textMuted, fontSize = 11.sp)
+                }
+                if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accent)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        SliderRow(
+            label = "Startup Delay (car amplifier warm-up)",
+            valueText = "${settings.voiceDelaySeconds} sec",
+            value = settings.voiceDelaySeconds.toFloat(),
+            range = 0f..10f,
+            steps = 9,
+            onValueChange = { v -> onUpdateSettings { it.copy(voiceDelaySeconds = v.roundToInt()) } }
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Lower Music Volume While Playing", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Smooth audio ducking during welcome message", color = colors.textMuted, fontSize = 11.sp)
+            }
+            Switch(
+                checked = settings.voiceAudioDucking,
+                onCheckedChange = { onUpdateSettings { s -> s.copy(voiceAudioDucking = it) } },
+                colors = SwitchDefaults.colors(checkedTrackColor = colors.accent)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Listen Even Behind Maps/Other Apps", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Keeps lightweight screen-on listener running", color = colors.textMuted, fontSize = 11.sp)
+            }
+            Switch(
+                checked = settings.voiceWakeServiceEnabled,
+                onCheckedChange = {
+                    onUpdateSettings { s -> s.copy(voiceWakeServiceEnabled = it) }
+                    onToggleWakeService(it)
+                },
+                colors = SwitchDefaults.colors(checkedTrackColor = colors.accent)
+            )
+        }
+    }
+
+    // Optional Custom Audio MP3/WAV File
+    SettingsCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Custom MP3 / WAV Audio File", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(
+                    text = settings.voiceCustomAudioName ?: "Pick your own recording from storage",
+                    color = colors.textMuted,
+                    fontSize = 12.sp
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (settings.voiceCustomAudioUri != null) {
+                    OutlinedButton(onClick = onClearCustomAudio, shape = RoundedCornerShape(12.dp)) {
+                        Text("Clear", color = colors.textSecondary, fontSize = 12.sp)
+                    }
+                }
+                Button(
+                    onClick = {
+                        onUpdateSettings { it.copy(voicePack = BuiltInVoicePack.CUSTOM_AUDIO) }
+                        onPickCustomAudio()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.trackBg, contentColor = colors.textPrimary),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Rounded.AudioFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Pick File", fontSize = 12.sp)
+                }
+            }
+        }
+    }
+
+    // Optional Custom Text (TTS Fallback only if user switches to Custom Text mode)
+    if (settings.voicePack == BuiltInVoicePack.CUSTOM_TTS) {
+        SettingsCard {
+            Text("Custom Text (Android TTS)", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(ttsStatus.label, color = colors.textMuted, fontSize = 11.sp)
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = settings.voiceMessage,
+                onValueChange = { text -> onUpdateSettings { it.copy(voiceMessage = text) } },
+                minLines = 2,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colors.accent,
+                    unfocusedBorderColor = colors.cardBorder,
+                    focusedTextColor = colors.textPrimary,
+                    unfocusedTextColor = colors.textPrimary
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                VoiceLanguage.entries.forEach { lang ->
+                    val selected = settings.voiceLanguage == lang
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (selected) colors.accent else colors.trackBg)
+                            .clickable { onUpdateSettings { it.copy(voiceLanguage = lang) } }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(lang.label, color = if (selected) Color(0xFF171109) else colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("Preview: \"$previewResolvedText\"", color = colors.textMuted, fontSize = 11.sp)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onTestVoice(settings.voiceMessage) },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Color(0xFF171109)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Test Text", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(onClick = onOpenTtsSettings, shape = RoundedCornerShape(12.dp)) {
+                    Text("Open TTS Settings", color = colors.textPrimary, fontSize = 12.sp)
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = newPresetName,
+                    onValueChange = { newPresetName = it },
+                    placeholder = { Text("Save as preset...", fontSize = 12.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = {
+                        val label = newPresetName.trim().ifBlank { "Preset ${settings.voicePresets.size + 1}" }
+                        onUpdateSettings {
+                            it.copy(
+                                voicePresets = it.voicePresets + VoicePreset(
+                                    id = UUID.randomUUID().toString(),
+                                    name = label,
+                                    message = it.voiceMessage,
+                                    languageTag = it.voiceLanguage.tag
+                                )
+                            )
+                        }
+                        newPresetName = ""
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = Color(0xFF171109)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text("Save")
+                }
+            }
+            settings.voicePresets.forEach { preset ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.trackBg.copy(alpha = 0.5f))
+                        .clickable { onUpdateSettings { it.copy(voiceMessage = preset.message) } }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(preset.name, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(preset.message, color = colors.textMuted, fontSize = 10.sp, maxLines = 1)
+                    }
+                    if (settings.voicePresets.size > 1) {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = "Delete",
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(20.dp).clickable {
+                                onUpdateSettings { s -> s.copy(voicePresets = s.voicePresets.filterNot { it.id == preset.id }) }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppearanceTab(
+    settings: LauncherSettings,
+    onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onPickCustomWallpaper: () -> Unit
+) {
+    val colors = LocalDriveDeckColors.current
+
+    SectionHeader(
+        title = "Theme, Accent & Car Identity",
+        subtitle = "Obsidian Night luxury cockpit by default — customize anytime"
+    )
+
+    SettingsCard {
+        Text("Theme Mode", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThemeMode.entries.forEach { mode ->
+                val selected = settings.themeMode == mode
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) colors.accent else colors.trackBg)
+                        .clickable { onUpdateSettings { it.copy(themeMode = mode) } }
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = mode.label,
+                        color = if (selected) Color(0xFF171109) else colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+    }
+
+    SettingsCard {
+        Text("Accent Color (Icons & Highlights)", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            AccentPreset.entries.forEach { preset ->
+                val selected = settings.accentPreset == preset
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color(preset.hex))
+                        .border(
+                            width = if (selected) 3.dp else 1.dp,
+                            color = if (selected) Color.White else Color.Transparent,
+                            shape = CircleShape
+                        )
+                        .clickable { onUpdateSettings { it.copy(accentPreset = preset) } },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (selected) Icon(Icons.Rounded.Check, contentDescription = preset.label, tint = Color(0xFF171109))
+                }
+            }
+        }
+    }
+
+    SettingsCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Background", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            OutlinedButton(onClick = onPickCustomWallpaper, shape = RoundedCornerShape(12.dp)) {
+                Icon(Icons.Rounded.Wallpaper, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.accent)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Gallery Photo", color = colors.textPrimary, fontSize = 12.sp)
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            WallpaperPreset.entries.filter { it != WallpaperPreset.CUSTOM }.forEach { wp ->
+                val selected = settings.wallpaperPreset == wp
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clickable { onUpdateSettings { it.copy(wallpaperPreset = wp) } }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(104.dp)
+                            .height(58.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                Brush.linearGradient(listOf(Color(wp.topHex), Color(wp.bottomHex), Color(wp.glowHex).copy(alpha = 0.5f)))
+                            )
+                            .border(
+                                width = if (selected) 2.5.dp else 1.dp,
+                                color = if (selected) colors.accent else colors.cardBorder,
+                                shape = RoundedCornerShape(12.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White)
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(wp.label, color = colors.textSecondary, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+
+    SettingsCard {
+        Text("Car Name Badge", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+            value = settings.carBrand,
+            onValueChange = { text -> onUpdateSettings { it.copy(carBrand = text.take(22)) } },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colors.accent,
+                unfocusedBorderColor = colors.cardBorder,
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            LauncherPreferences.CAR_BRAND_OPTIONS.forEach { brand ->
+                val selected = settings.carBrand.equals(brand, ignoreCase = true)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (selected) colors.accent else colors.trackBg)
+                        .clickable { onUpdateSettings { it.copy(carBrand = brand) } }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = brand,
+                        color = if (selected) Color(0xFF171109) else colors.textPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardTab(
+    settings: LauncherSettings,
+    onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onResetTrip: () -> Unit
+) {
+    val colors = LocalDriveDeckColors.current
+
+    SectionHeader(
+        title = "Fuel Gauge & GPS Speed Settings",
+        subtitle = "Tap the car gauge on the home screen anytime to switch between Fuel Range & Live GPS Speed"
+    )
+
+    SettingsCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Default Left Gauge Mode", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(if (settings.gaugeShowSpeed) "Live GPS Speedometer" else "Fuel Range (387 km style)", color = colors.textMuted, fontSize = 12.sp)
+            }
+            Switch(
+                checked = settings.gaugeShowSpeed,
+                onCheckedChange = { onUpdateSettings { s -> s.copy(gaugeShowSpeed = it) } },
+                colors = SwitchDefaults.colors(checkedTrackColor = colors.accent)
+            )
+        }
+    }
+
+    SettingsCard {
+        Text("Speed Unit", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SpeedUnit.entries.forEach { unit ->
+                val selected = settings.speedUnit == unit
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) colors.accent else colors.trackBg)
+                        .clickable { onUpdateSettings { it.copy(speedUnit = unit) } }
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                ) {
+                    Text(unit.label.uppercase(), color = if (selected) Color(0xFF171109) else colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+
+    SettingsCard {
+        SliderRow(
+            label = "Fuel Arc Level (for Fuel Range view)",
+            valueText = "${(settings.fuelPercent * 100).roundToInt()}%",
+            value = settings.fuelPercent,
+            range = 0.05f..1.0f,
+            steps = 0,
+            onValueChange = { v -> onUpdateSettings { it.copy(fuelPercent = v) } }
+        )
+        SliderRow(
+            label = "Overspeed Alert (0 = off)",
+            valueText = if (settings.overspeedThreshold == 0) "Off" else "${settings.overspeedThreshold} ${settings.speedUnit.label}",
+            value = settings.overspeedThreshold.toFloat(),
+            range = 0f..180f,
+            steps = 17,
+            onValueChange = { v -> onUpdateSettings { it.copy(overspeedThreshold = (v / 10f).roundToInt() * 10) } }
+        )
+    }
+
+    SettingsCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text("Reset GPS Trip Stats", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Clear recorded trip distance & max speed", color = colors.textMuted, fontSize = 12.sp)
+            }
+            OutlinedButton(onClick = onResetTrip, shape = RoundedCornerShape(12.dp)) {
+                Text("Reset", color = colors.danger, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SystemTab(
+    mediaAccessGranted: Boolean,
+    locationGranted: Boolean,
+    onOpenHomePicker: () -> Unit,
+    onRequestLocation: () -> Unit,
+    onOpenMediaAccess: () -> Unit,
+    onOpenTtsSettings: () -> Unit
+) {
+    val colors = LocalDriveDeckColors.current
+
+    SectionHeader(
+        title = "Launcher & Permissions",
+        subtitle = "Set DriveDeck as your default Swift Dzire car screen launcher"
+    )
+
+    ActionCard(
+        icon = Icons.Rounded.Home,
+        title = "Set as Default Home Launcher",
+        subtitle = "Choose DriveDeck so Home button always opens this screen",
+        buttonLabel = "Choose",
+        highlight = true,
+        onClick = onOpenHomePicker
+    )
+
+    ActionCard(
+        icon = Icons.Rounded.GpsFixed,
+        title = "GPS Location Permission",
+        subtitle = if (locationGranted) "Granted — Speedometer active" else "Enable for live GPS speed mode",
+        buttonLabel = if (locationGranted) "Granted" else "Grant",
+        highlight = !locationGranted,
+        onClick = onRequestLocation
+    )
+
+    ActionCard(
+        icon = Icons.Rounded.MusicNote,
+        title = "Live Music / Track Info Access",
+        subtitle = if (mediaAccessGranted) "Granted — Shows Spotify, YT Music & BT tracks" else "Enable Notification Access for song names",
+        buttonLabel = if (mediaAccessGranted) "Manage" else "Enable",
+        highlight = !mediaAccessGranted,
+        onClick = onOpenMediaAccess
+    )
+
+    ActionCard(
+        icon = Icons.Rounded.RecordVoiceOver,
+        title = "Android TTS Engine (Optional)",
+        subtitle = "Only needed if using Custom Text mode instead of Studio MP3 packs",
+        buttonLabel = "Open TTS",
+        highlight = false,
+        onClick = onOpenTtsSettings
+    )
+}
+
+@Composable
+private fun SectionHeader(title: String, subtitle: String) {
+    val colors = LocalDriveDeckColors.current
+    Column {
+        Text(title, color = colors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(subtitle, color = colors.textMuted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun SettingsCard(content: @Composable () -> Unit) {
+    val colors = LocalDriveDeckColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(colors.cardBg)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(18.dp))
+            .padding(16.dp)
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun SliderRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onValueChange: (Float) -> Unit
+) {
+    val colors = LocalDriveDeckColors.current
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(label, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(valueText, color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = range,
+            steps = steps,
+            colors = SliderDefaults.colors(
+                thumbColor = colors.accent,
+                activeTrackColor = colors.accent,
+                inactiveTrackColor = colors.trackBg
+            )
+        )
+    }
+}
+
+@Composable
+private fun ActionCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    buttonLabel: String,
+    highlight: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = LocalDriveDeckColors.current
+    SettingsCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.accent.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = colors.accent)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(title, color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(subtitle, color = colors.textMuted, fontSize = 12.sp)
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Button(
+                onClick = onClick,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (highlight) colors.accent else colors.trackBg,
+                    contentColor = if (highlight) Color(0xFF171109) else colors.textPrimary
+                ),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(buttonLabel, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
+    }
+}

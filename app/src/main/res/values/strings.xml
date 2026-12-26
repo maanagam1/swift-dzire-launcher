@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">DriveDeck</string>
+    <string name="media_listener_label">DriveDeck Media Controller</string>
+    <string name="wake_channel_name">Welcome Voice Pack</string>
+    <string name="wake_channel_desc">Plays your custom voice message when the car screen turns on</string>
+    <string name="wake_notification_title">DriveDeck Voice Pack Active</string>
+    <string name="wake_notification_text">Ready to speak your welcome message on screen wake</string>
+</resources>
