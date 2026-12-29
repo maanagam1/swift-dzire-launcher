@@ -81,6 +81,16 @@ enum class BuiltInVoicePack(val label: String, val subtitle: String, val rawResN
         "Dramatic bass drop + deep studio voice + royal turbine sweep",
         "welcome_swift_dzire_scorpio_royal"
     ),
+    ERTIGA_VMS(
+        "Ertiga — VMS Style (Dream Car)",
+        "Same studio voice + OEM 3-note chime saying 'Welcome to Ertiga'",
+        "welcome_ertiga_vms_classic"
+    ),
+    AURA_VMS(
+        "Aura — VMS Style (Dream Car)",
+        "Same studio voice + OEM 3-note chime saying 'Welcome to Aura'",
+        "welcome_aura_vms_classic"
+    ),
     EXECUTIVE(
         "Executive Male + SFX",
         "Warm luxury studio voice + ignition chime & seatbelt ping",
@@ -636,6 +646,8 @@ class LauncherPreferences(context: Context) {
 
         val CAR_BRAND_OPTIONS = listOf(
             "SWIFT DZIRE",
+            "ERTIGA",
+            "AURA",
             "MARUTI SUZUKI",
             "HYUNDAI",
             "TATA",

@@ -383,10 +383,15 @@ private fun VoicePackTab(
             fontSize = 14.sp
         )
         Text(
-            text = if (settings.voicePack == BuiltInVoicePack.SCORPIO_VMS || settings.voicePack == BuiltInVoicePack.SCORPIO_ROYAL) {
-                "\"Welcome to Swift Dzire, your dream car. Your car is powerful and elegant, so please drive carefully. Fasten your seat belt and enjoy your journey!\""
-            } else {
-                "\"Welcome to Swift Dzire. Please fasten your seat belt and drive safely. Have a wonderful journey!\""
+            text = when (settings.voicePack) {
+                BuiltInVoicePack.SCORPIO_VMS, BuiltInVoicePack.SCORPIO_ROYAL ->
+                    "\"Welcome to Swift Dzire, your dream car. Your car is powerful and elegant, so please drive carefully. Fasten your seat belt and enjoy your journey!\""
+                BuiltInVoicePack.ERTIGA_VMS ->
+                    "\"Welcome to Ertiga, your dream car. Your car is powerful and elegant, so please drive carefully. Fasten your seat belt and enjoy your journey!\""
+                BuiltInVoicePack.AURA_VMS ->
+                    "\"Welcome to Aura, your dream car. Your car is powerful and elegant, so please drive carefully. Fasten your seat belt and enjoy your journey!\""
+                else ->
+                    "\"Welcome to Swift Dzire. Please fasten your seat belt and drive safely. Have a wonderful journey!\""
             },
             color = colors.textSecondary,
             fontSize = 12.sp
