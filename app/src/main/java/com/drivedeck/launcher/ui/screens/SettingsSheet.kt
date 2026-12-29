@@ -1079,6 +1079,13 @@ private fun DashboardTab(
             steps = 0,
             onValueChange = { v -> onUpdateSettings { it.copy(overspeedThreshold = v.roundToInt()) } }
         )
+        Spacer(modifier = Modifier.height(6.dp))
+        ToggleRow(
+            title = "Speed-Based Auto Volume (SCV)",
+            subtitle = "50–69 km/h: +1 vol • 70+ km/h: +2 vol • Auto normal when slow",
+            checked = settings.speedAutoVolumeEnabled,
+            onCheckedChange = { enabled -> onUpdateSettings { it.copy(speedAutoVolumeEnabled = enabled) } }
+        )
     }
 
     SettingsCard {

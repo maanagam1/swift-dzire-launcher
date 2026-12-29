@@ -111,6 +111,7 @@ fun HomeScreen(
     settings: LauncherSettings,
     gpsState: GpsState,
     connectivity: ConnectivityUiState,
+    scvBoost: Int = 0,
     tripMeters: Float,
     maxSpeedKmh: Float,
     mediaState: MediaUiState,
@@ -187,10 +188,15 @@ fun HomeScreen(
 
     val ambient = rememberInfiniteTransition(label = "cockpitAmbient")
     val navArrowBreath by ambient.animateFloat(0.94f, 1.06f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "navArrow")
-    val eq1 by ambient.animateFloat(0.28f, 1.0f, infiniteRepeatable(tween(420), RepeatMode.Reverse), label = "eq1")
-    val eq2 by ambient.animateFloat(0.45f, 0.95f, infiniteRepeatable(tween(340), RepeatMode.Reverse), label = "eq2")
-    val eq3 by ambient.animateFloat(0.22f, 0.88f, infiniteRepeatable(tween(510), RepeatMode.Reverse), label = "eq3")
-    val eq4 by ambient.animateFloat(0.38f, 1.0f, infiniteRepeatable(tween(390), RepeatMode.Reverse), label = "eq4")
+    val eq1 by ambient.animateFloat(0.22f, 0.92f, infiniteRepeatable(tween(420), RepeatMode.Reverse), label = "eq1")
+    val eq2 by ambient.animateFloat(0.38f, 1.00f, infiniteRepeatable(tween(340), RepeatMode.Reverse), label = "eq2")
+    val eq3 by ambient.animateFloat(0.18f, 0.85f, infiniteRepeatable(tween(510), RepeatMode.Reverse), label = "eq3")
+    val eq4 by ambient.animateFloat(0.34f, 0.96f, infiniteRepeatable(tween(370), RepeatMode.Reverse), label = "eq4")
+    val eq5 by ambient.animateFloat(0.26f, 1.00f, infiniteRepeatable(tween(310), RepeatMode.Reverse), label = "eq5")
+    val eq6 by ambient.animateFloat(0.42f, 0.90f, infiniteRepeatable(tween(460), RepeatMode.Reverse), label = "eq6")
+    val eq7 by ambient.animateFloat(0.20f, 0.94f, infiniteRepeatable(tween(395), RepeatMode.Reverse), label = "eq7")
+    val eq8 by ambient.animateFloat(0.30f, 0.88f, infiniteRepeatable(tween(445), RepeatMode.Reverse), label = "eq8")
+    val eq9 by ambient.animateFloat(0.24f, 0.78f, infiniteRepeatable(tween(520), RepeatMode.Reverse), label = "eq9")
     val voicePulse by ambient.animateFloat(0.92f, 1.14f, infiniteRepeatable(tween(480), RepeatMode.Reverse), label = "vp")
 
     val aqiColor = when {
@@ -262,11 +268,16 @@ fun HomeScreen(
             Box(modifier = Modifier.fillMaxSize().background(colors.bgOuter))
         }
 
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)
+        ) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // LEFT COLUMN: HD Animated Swift Dzire + Spinning Wheels + Live GPS
+            // LEFT COLUMN: Edited Family Swift Dzire + 0-80 Y/G/R Arc + Live GPS
             CarGaugeHeroCard(
                 settings = settings,
                 gpsState = gpsState,
@@ -282,7 +293,7 @@ fun HomeScreen(
 
             // CENTER COLUMN
             Column(modifier = Modifier.weight(0.33f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // 1) Map Card
+                // 1) Map Card (with live GPS Area / City Name + Elevation!)
                 Column(
                     modifier = Modifier
                         .weight(1.42f)
@@ -296,9 +307,17 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(verticalArrangement = Arrangement.Center) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.Center) {
                             Text("Map", color = colors.textPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
-                            Text("Open Google Maps", color = colors.textSecondary, fontSize = 12.sp)
+                            val locText = gpsState.locationSummary
+                            Text(
+                                text = if (locText.isNotBlank()) locText else "Open Google Maps",
+                                color = if (locText.isNotBlank()) colors.accent else colors.textSecondary,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (locText.isNotBlank()) FontWeight.Medium else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(
@@ -471,10 +490,33 @@ fun HomeScreen(
                                 color = colors.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom, modifier = Modifier.height(18.dp).padding(start = 6.dp)) {
-                            val bars = if (mediaState.isPlaying) listOf(eq1, eq2, eq3, eq4) else listOf(0.22f, 0.34f, 0.20f, 0.28f)
-                            bars.forEach { frac ->
-                                Box(modifier = Modifier.width(3.dp).height((18f * frac).dp).clip(RoundedCornerShape(2.dp)).background(colors.accent.copy(alpha = if (mediaState.isPlaying) 0.95f else 0.38f)))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+                            verticalAlignment = Alignment.Bottom,
+                            modifier = Modifier.height(22.dp).padding(start = 6.dp)
+                        ) {
+                            val bars = if (mediaState.isPlaying) {
+                                listOf(eq1, eq2, eq3, eq4, eq5, eq6, eq7, eq8, eq9)
+                            } else {
+                                listOf(0.18f, 0.28f, 0.20f, 0.34f, 0.24f, 0.30f, 0.20f, 0.26f, 0.16f)
+                            }
+                            bars.forEachIndexed { idx, frac ->
+                                val barColor = if (mediaState.isPlaying) {
+                                    Brush.verticalGradient(
+                                        listOf(colors.accent, Color(0xFFD9A648).copy(alpha = 0.72f))
+                                    )
+                                } else {
+                                    Brush.verticalGradient(
+                                        listOf(colors.accent.copy(alpha = 0.36f), colors.accent.copy(alpha = 0.18f))
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(if (idx == 4) 3.5.dp else 3.dp)
+                                        .height((22f * frac).dp.coerceAtLeast(3.dp))
+                                        .clip(RoundedCornerShape(50))
+                                        .background(barColor)
+                                )
                             }
                         }
                     }
@@ -485,7 +527,7 @@ fun HomeScreen(
                     }
                 }
 
-                // 2) Smart - | Mute | + Volume Strip
+                // 2) Smart - | Mute (with live SCV boost pill!) | + Volume Strip
                 Row(
                     modifier = Modifier
                         .weight(0.68f)
@@ -502,7 +544,16 @@ fun HomeScreen(
                     Row(modifier = Modifier.weight(0.44f).fillMaxHeight().clickable(onClick = onToggleMute), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                         Icon(if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Mute", tint = if (isMuted) colors.rubyGauge else colors.textPrimary, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isMuted) "Muted" else "Mute", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = when {
+                                isMuted -> "Muted"
+                                scvBoost > 0 -> "SCV +$scvBoost"
+                                else -> "Mute"
+                            },
+                            color = if (scvBoost > 0 && !isMuted) colors.accent else colors.textPrimary,
+                            fontSize = if (scvBoost > 0) 13.5.sp else 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                     VerticalDivider(color = colors.divider, thickness = 1.dp, modifier = Modifier.fillMaxHeight(0.65f))
                     Box(modifier = Modifier.weight(0.28f).fillMaxHeight().clickable(onClick = onVolumeUp), contentAlignment = Alignment.Center) {
@@ -549,6 +600,23 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        // Signature luxury footer credit
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 5.dp, bottom = 2.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Made by ❤️ Maan Agam",
+                color = colors.accent.copy(alpha = 0.78f),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp
+            )
+        }
         }
 
         // Only dim if user explicitly turned dimmer ON (default 0f = 100% full bright!)

@@ -19,6 +19,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,7 @@ import com.drivedeck.launcher.data.ThemeMode
 import com.drivedeck.launcher.data.WallpaperPreset
 import com.drivedeck.launcher.service.MediaControllerBridge
 import com.drivedeck.launcher.service.ScreenWakeService
+import com.drivedeck.launcher.service.SpeedVolumeController
 import com.drivedeck.launcher.service.SystemStatusMonitor
 import com.drivedeck.launcher.service.VoicePackManager
 import com.drivedeck.launcher.service.WeatherAqiRepository
@@ -54,6 +56,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var app: DriveDeckApp
     private lateinit var statusMonitor: SystemStatusMonitor
+    private lateinit var speedVolumeController: SpeedVolumeController
     private val installedAppsFlow = MutableStateFlow<List<AppInfo>>(emptyList())
     private val showDrawerState = mutableStateOf(false)
     private val showSettingsState = mutableStateOf(false)
@@ -138,6 +141,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         statusMonitor.start()
+        speedVolumeController = SpeedVolumeController(this)
         requestBtPermissionIfNeeded()
 
         // Sync Cinematic Startup Intro with the welcome voice pack!
@@ -177,6 +181,7 @@ class MainActivity : ComponentActivity() {
             val settings by app.preferences.settings.collectAsState()
             val gpsState by app.gpsSpeedManager.state.collectAsState()
             val connectivity by statusMonitor.state.collectAsState()
+            val scvBoost by speedVolumeController.currentBoost.collectAsState()
             val tripMeters by app.preferences.tripMeters.collectAsState()
             val maxSpeedKmh by app.preferences.maxSpeedKmh.collectAsState()
             val mediaState by MediaControllerBridge.state.collectAsState()
@@ -184,6 +189,15 @@ class MainActivity : ComponentActivity() {
             val ttsStatus by app.voicePackManager.status.collectAsState()
             val isSpeaking by app.voicePackManager.isSpeaking.collectAsState()
             val voiceLastError by app.voicePackManager.lastError.collectAsState()
+
+            // Drive Speed-Based Auto Volume (SCV) cleanly without fighting voice alerts/50% welcome!
+            LaunchedEffect(gpsState.speedKmh, settings.speedAutoVolumeEnabled, isSpeaking) {
+                speedVolumeController.onSpeedUpdated(
+                    speedKmh = gpsState.speedKmh,
+                    enabled = settings.speedAutoVolumeEnabled,
+                    isVoicePlaying = isSpeaking
+                )
+            }
 
             val showDrawer by showDrawerState
             val showSettings by showSettingsState
@@ -210,6 +224,7 @@ class MainActivity : ComponentActivity() {
                     settings = settings,
                     gpsState = gpsState,
                     connectivity = connectivity,
+                    scvBoost = scvBoost,
                     tripMeters = tripMeters,
                     maxSpeedKmh = maxSpeedKmh,
                     mediaState = mediaState,
@@ -275,9 +290,9 @@ class MainActivity : ComponentActivity() {
                     },
                     onNavigateToDestination = { query -> app.soundFxManager.playUiTick(); openGoogleMapsQuery(query) },
                     onVoiceSearch = { app.soundFxManager.playUiTick(); startVoiceNavigationSearch() },
-                    onToggleMute = { app.soundFxManager.playUiTick(); toggleMuteMedia() },
-                    onVolumeDown = { app.soundFxManager.playUiTick(); adjustMediaVolume(AudioManager.ADJUST_LOWER) },
-                    onVolumeUp = { app.soundFxManager.playUiTick(); adjustMediaVolume(AudioManager.ADJUST_RAISE) },
+                    onToggleMute = { app.soundFxManager.playUiTick(); speedVolumeController.resetBaseline(); toggleMuteMedia() },
+                    onVolumeDown = { app.soundFxManager.playUiTick(); speedVolumeController.resetBaseline(); adjustMediaVolume(AudioManager.ADJUST_LOWER) },
+                    onVolumeUp = { app.soundFxManager.playUiTick(); speedVolumeController.resetBaseline(); adjustMediaVolume(AudioManager.ADJUST_RAISE) },
                     onPlayVoicePack = {
                         app.soundFxManager.playUiTick()
                         if (isSpeaking) app.voicePackManager.stopSpeaking() else app.voicePackManager.speakNow()
@@ -343,6 +358,7 @@ class MainActivity : ComponentActivity() {
             screenReceiverRegistered = false
         }
         statusMonitor.stop()
+        speedVolumeController.restore()
         app.gpsSpeedManager.stop()
         super.onDestroy()
     }
