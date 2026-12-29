@@ -118,6 +118,19 @@ enum class BuiltInVoicePack(val label: String, val subtitle: String, val rawResN
     )
 }
 
+enum class StudioVoiceProvider(val shortLabel: String, val subtitle: String, val defaultVoice: String) {
+    AZURE(
+        "Azure",
+        "Exact same en-IN-PrabhatNeural VMS voice (500k chars/mo free)",
+        "en-IN-PrabhatNeural"
+    ),
+    GEMINI(
+        "Gemini 3.8",
+        "Natural expressive studio human voice (Google AI Studio key)",
+        "Charon"
+    )
+}
+
 enum class VoiceLanguage(val label: String, val tag: String) {
     DEFAULT("System Default", ""),
     EN_IN("English (India)", "en-IN"),
@@ -205,7 +218,13 @@ data class LauncherSettings(
     val voiceCustomAudioUri: String? = null,
     val voiceCustomAudioName: String? = null,
     val voiceWakeServiceEnabled: Boolean = true,
-    val voicePresets: List<VoicePreset> = defaultPresets()
+    val voicePresets: List<VoicePreset> = defaultPresets(),
+    // Online Studio Voice Generator (BYO API key — internet used only once to generate offline WAV!)
+    val studioVoiceProvider: StudioVoiceProvider = StudioVoiceProvider.AZURE,
+    val studioApiKey: String = "",
+    val studioAzureRegion: String = "centralindia",
+    val studioVoiceName: String = "en-IN-PrabhatNeural",
+    val studioAddVmsChime: Boolean = true
 ) {
     fun resolveDarkTheme(): Boolean {
         return when (themeMode) {
@@ -450,7 +469,12 @@ class LauncherPreferences(context: Context) {
             voiceCustomAudioUri = prefs.getString(KEY_VOICE_AUDIO_URI, null),
             voiceCustomAudioName = prefs.getString(KEY_VOICE_AUDIO_NAME, null),
             voiceWakeServiceEnabled = prefs.getBoolean(KEY_VOICE_WAKE_SERVICE, true),
-            voicePresets = decodePresets(prefs.getString(KEY_VOICE_PRESETS, null)) ?: LauncherSettings.defaultPresets()
+            voicePresets = decodePresets(prefs.getString(KEY_VOICE_PRESETS, null)) ?: LauncherSettings.defaultPresets(),
+            studioVoiceProvider = enumOrDefault(prefs.getString(KEY_STUDIO_PROVIDER, null), StudioVoiceProvider.AZURE),
+            studioApiKey = prefs.getString(KEY_STUDIO_API_KEY, "") ?: "",
+            studioAzureRegion = prefs.getString(KEY_STUDIO_AZURE_REGION, "centralindia") ?: "centralindia",
+            studioVoiceName = prefs.getString(KEY_STUDIO_VOICE_NAME, "en-IN-PrabhatNeural") ?: "en-IN-PrabhatNeural",
+            studioAddVmsChime = prefs.getBoolean(KEY_STUDIO_ADD_CHIME, true)
         )
     }
 
@@ -507,6 +531,11 @@ class LauncherPreferences(context: Context) {
             .putString(KEY_VOICE_AUDIO_NAME, s.voiceCustomAudioName)
             .putBoolean(KEY_VOICE_WAKE_SERVICE, s.voiceWakeServiceEnabled)
             .putString(KEY_VOICE_PRESETS, encodePresets(s.voicePresets))
+            .putString(KEY_STUDIO_PROVIDER, s.studioVoiceProvider.name)
+            .putString(KEY_STUDIO_API_KEY, s.studioApiKey)
+            .putString(KEY_STUDIO_AZURE_REGION, s.studioAzureRegion)
+            .putString(KEY_STUDIO_VOICE_NAME, s.studioVoiceName)
+            .putBoolean(KEY_STUDIO_ADD_CHIME, s.studioAddVmsChime)
             .apply()
     }
 
@@ -643,6 +672,11 @@ class LauncherPreferences(context: Context) {
         private const val KEY_VOICE_AUDIO_NAME = "voice_audio_name"
         private const val KEY_VOICE_WAKE_SERVICE = "voice_wake_service"
         private const val KEY_VOICE_PRESETS = "voice_presets"
+        private const val KEY_STUDIO_PROVIDER = "studio_voice_provider"
+        private const val KEY_STUDIO_API_KEY = "studio_api_key"
+        private const val KEY_STUDIO_AZURE_REGION = "studio_azure_region"
+        private const val KEY_STUDIO_VOICE_NAME = "studio_voice_name"
+        private const val KEY_STUDIO_ADD_CHIME = "studio_add_chime"
 
         val CAR_BRAND_OPTIONS = listOf(
             "SWIFT DZIRE",

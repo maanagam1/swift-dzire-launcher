@@ -71,11 +71,23 @@ import com.drivedeck.launcher.data.SpeedUnit
 import com.drivedeck.launcher.data.ThemeMode
 import com.drivedeck.launcher.data.VoiceCooldown
 import com.drivedeck.launcher.data.VoiceLanguage
+import android.net.Uri
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import com.drivedeck.launcher.data.StudioVoiceProvider
 import com.drivedeck.launcher.data.VoicePreset
 import com.drivedeck.launcher.data.VoiceTriggerMode
 import com.drivedeck.launcher.data.WallpaperPreset
+import com.drivedeck.launcher.service.OnlineVoiceGenerator
 import com.drivedeck.launcher.service.TtsStatus
 import com.drivedeck.launcher.ui.theme.LocalDriveDeckColors
+import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -450,6 +462,13 @@ private fun VoicePackTab(
             }
         }
     }
+
+    // Online Custom Studio Voice Creator (Azure exact en-IN-PrabhatNeural OR Gemini 3.8 TTS + OEM VMS Chime)
+    OnlineStudioVoiceCard(
+        settings = settings,
+        onUpdateSettings = onUpdateSettings,
+        onPlayGenerated = { onTestVoice(null) }
+    )
 
     // Trigger Mode & Background Screen-On Listener
     SettingsCard {
@@ -1257,3 +1276,341 @@ private fun ToggleRow(
         )
     }
 }
+
+@Composable
+private fun OnlineStudioVoiceCard(
+    settings: LauncherSettings,
+    onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onPlayGenerated: () -> Unit
+) {
+    val colors = LocalDriveDeckColors.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var customText by remember { mutableStateOf(settings.voiceMessage) }
+    var apiKeyVisible by remember { mutableStateOf(false) }
+    var isGenerating by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
+
+    val provider = settings.studioVoiceProvider
+    val voiceList = if (provider == StudioVoiceProvider.AZURE) {
+        OnlineVoiceGenerator.AZURE_VOICES
+    } else {
+        OnlineVoiceGenerator.GEMINI_VOICES
+    }
+    val activeVoice = if (voiceList.any { it.first == settings.studioVoiceName }) {
+        settings.studioVoiceName
+    } else {
+        provider.defaultVoice
+    }
+
+    SettingsCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Column {
+                Text(
+                    text = "Create Custom Studio Message (Online)",
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                Text(
+                    text = "Internet sirf 1 baar banate waqt chahiye — phir car start par 100% offline bajega!",
+                    color = colors.textMuted,
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Provider Selector: Azure (exact same VMS voice) vs Gemini 3.8 TTS
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StudioVoiceProvider.entries.forEach { p ->
+                val selected = provider == p
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) colors.accent.copy(alpha = 0.16f) else colors.trackBg.copy(alpha = 0.5f))
+                        .border(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) colors.accent else Color.Transparent,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable {
+                            onUpdateSettings {
+                                it.copy(studioVoiceProvider = p, studioVoiceName = p.defaultVoice)
+                            }
+                            statusMessage = null
+                        }
+                        .padding(horizontal = 10.dp, vertical = 9.dp)
+                ) {
+                    Text(
+                        text = if (p == StudioVoiceProvider.AZURE) "Azure (Same Voice)" else "Gemini 3.8 Voice",
+                        color = if (selected) colors.accent else colors.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                    Text(
+                        text = p.subtitle,
+                        color = colors.textMuted,
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Custom Message Input
+        OutlinedTextField(
+            value = customText,
+            onValueChange = { customText = it },
+            label = { Text("Apna custom car welcome message likhein", fontSize = 11.sp) },
+            placeholder = { Text("Welcome to Ertiga, your dream car...", fontSize = 12.sp) },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 2,
+            maxLines = 4,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary,
+                focusedBorderColor = colors.accent,
+                unfocusedBorderColor = colors.cardBorder,
+                focusedLabelColor = colors.accent,
+                unfocusedLabelColor = colors.textMuted
+            )
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Quick Car Name Replace Chips
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf("Swift Dzire", "Ertiga", "Aura", "Scorpio", "Fortuner", "Thar", "Creta").forEach { carName ->
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.trackBg.copy(alpha = 0.7f))
+                        .border(1.dp, colors.cardBorder, RoundedCornerShape(50))
+                        .clickable {
+                            customText = "Welcome to $carName, your dream car. Your car is powerful and elegant, so please drive carefully. Fasten your seat belt and enjoy your journey!"
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(carName, color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Voice Picker Chips
+        Text("Studio Voice", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            voiceList.forEach { (voiceId, label) ->
+                val selected = activeVoice == voiceId
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) colors.accent.copy(alpha = 0.2f) else colors.trackBg.copy(alpha = 0.55f))
+                        .border(
+                            width = 1.dp,
+                            color = if (selected) colors.accent else colors.cardBorder,
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        .clickable { onUpdateSettings { it.copy(studioVoiceName = voiceId) } }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = label,
+                        color = if (selected) colors.accent else colors.textSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        // Azure Region selector (only when Azure selected)
+        if (provider == StudioVoiceProvider.AZURE) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("Azure Region", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OnlineVoiceGenerator.AZURE_REGIONS.forEach { region ->
+                    val selected = settings.studioAzureRegion == region
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) colors.accent.copy(alpha = 0.2f) else colors.trackBg.copy(alpha = 0.55f))
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) colors.accent else colors.cardBorder,
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable { onUpdateSettings { it.copy(studioAzureRegion = region) } }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = region,
+                            color = if (selected) colors.accent else colors.textMuted,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // API Key Input (stored only locally on this device!)
+        OutlinedTextField(
+            value = settings.studioApiKey,
+            onValueChange = { k -> onUpdateSettings { it.copy(studioApiKey = k.trim()) } },
+            label = {
+                Text(
+                    if (provider == StudioVoiceProvider.AZURE) "Azure Speech API Key (Free F0 tier supported)"
+                    else "Google AI Studio Gemini API Key",
+                    fontSize = 11.sp
+                )
+            },
+            placeholder = { Text("Paste API key once (saved locally)", fontSize = 12.sp) },
+            singleLine = true,
+            visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable { apiKeyVisible = !apiKeyVisible },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (apiKeyVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = "Show/Hide Key",
+                        tint = colors.textMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary,
+                focusedBorderColor = colors.accent,
+                unfocusedBorderColor = colors.cardBorder,
+                focusedLabelColor = colors.accent,
+                unfocusedLabelColor = colors.textMuted
+            )
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        ToggleRow(
+            title = "Add Scorpio VMS OEM Chime & Cabin Echo",
+            subtitle = "Auto-mixes exact 3-note intro chime, warm bass EQ & outro ping",
+            checked = settings.studioAddVmsChime,
+            onCheckedChange = { enabled -> onUpdateSettings { it.copy(studioAddVmsChime = enabled) } }
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Button(
+            onClick = {
+                if (isGenerating) return@Button
+                isGenerating = true
+                statusMessage = "Studio voice bana rahe hain..."
+                statusIsError = false
+                scope.launch {
+                    val result = OnlineVoiceGenerator.generateCustomWelcome(
+                        context = context,
+                        provider = provider,
+                        apiKey = settings.studioApiKey,
+                        text = customText,
+                        voiceName = activeVoice,
+                        azureRegion = settings.studioAzureRegion,
+                        addVmsChime = settings.studioAddVmsChime
+                    )
+                    isGenerating = false
+                    result.onSuccess { gen ->
+                        val shortName = "Studio Custom (${gen.providerLabel})"
+                        onUpdateSettings {
+                            it.copy(
+                                voicePack = BuiltInVoicePack.CUSTOM_AUDIO,
+                                voiceCustomAudioUri = Uri.fromFile(gen.file).toString(),
+                                voiceCustomAudioName = shortName,
+                                voiceMessage = customText.trim()
+                            )
+                        }
+                        statusIsError = false
+                        statusMessage = "Ready! (${String.format("%.1f", gen.durationSec)}s) Offline saved & active."
+                        onPlayGenerated()
+                    }.onFailure { err ->
+                        statusIsError = true
+                        statusMessage = err.message ?: "Voice generate nahi ho paya."
+                    }
+                }
+            },
+            enabled = !isGenerating,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colors.accent,
+                contentColor = Color(0xFF171109)
+            ),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().height(46.dp)
+        ) {
+            if (isGenerating) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = Color(0xFF171109),
+                    strokeWidth = 2.dp
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Generating Studio Audio...", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            } else {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Generate Studio Voice & Set Welcome", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+        }
+
+        if (!statusMessage.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = statusMessage!!,
+                color = if (statusIsError) colors.danger else colors.success,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+

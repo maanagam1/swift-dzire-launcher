@@ -334,7 +334,12 @@ class VoicePackManager(
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .build()
                 )
-                setDataSource(context, Uri.parse(uriString))
+                val parsed = Uri.parse(uriString)
+                if (parsed.scheme == "file" && !parsed.path.isNullOrBlank()) {
+                    setDataSource(parsed.path!!)
+                } else {
+                    setDataSource(context, parsed)
+                }
                 setVolume(vol, vol)
                 setOnCompletionListener {
                     _isSpeaking.value = false
