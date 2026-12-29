@@ -200,6 +200,8 @@ data class LauncherSettings(
     // Studio Voice Pack settings (default: ONLY play after Screen Off -> On!)
     val voiceEnabled: Boolean = true,
     val voiceVolume: Float = 0.92f,
+    val autoWelcomeStereoVolumeEnabled: Boolean = true,
+    val welcomeStereoVolumePercent: Int = 50,
     val useTimeBasedGreeting: Boolean = true,
     val startupIntroEnabled: Boolean = true,
     val uiClickSfxEnabled: Boolean = true,
@@ -436,6 +438,8 @@ class LauncherPreferences(context: Context) {
             demoDriveActive = false,
             voiceEnabled = prefs.getBoolean(KEY_VOICE_ENABLED, true),
             voiceVolume = prefs.getFloat(KEY_VOICE_VOLUME, 0.92f),
+            autoWelcomeStereoVolumeEnabled = prefs.getBoolean(KEY_AUTO_WELCOME_VOL, true),
+            welcomeStereoVolumePercent = prefs.getInt(KEY_WELCOME_VOL_PCT, 50),
             useTimeBasedGreeting = prefs.getBoolean(KEY_TIME_GREETING, true),
             startupIntroEnabled = prefs.getBoolean(KEY_STARTUP_INTRO, true),
             uiClickSfxEnabled = prefs.getBoolean(KEY_UI_SFX, true),
@@ -512,6 +516,8 @@ class LauncherPreferences(context: Context) {
             .putString(KEY_HOME_DEST, s.homeDestination)
             .putBoolean(KEY_VOICE_ENABLED, s.voiceEnabled)
             .putFloat(KEY_VOICE_VOLUME, s.voiceVolume)
+            .putBoolean(KEY_AUTO_WELCOME_VOL, s.autoWelcomeStereoVolumeEnabled)
+            .putInt(KEY_WELCOME_VOL_PCT, s.welcomeStereoVolumePercent)
             .putBoolean(KEY_TIME_GREETING, s.useTimeBasedGreeting)
             .putBoolean(KEY_STARTUP_INTRO, s.startupIntroEnabled)
             .putBoolean(KEY_UI_SFX, s.uiClickSfxEnabled)
@@ -651,6 +657,8 @@ class LauncherPreferences(context: Context) {
 
         private const val KEY_VOICE_ENABLED = "voice_enabled"
         private const val KEY_VOICE_VOLUME = "voice_volume"
+        private const val KEY_AUTO_WELCOME_VOL = "auto_welcome_vol"
+        private const val KEY_WELCOME_VOL_PCT = "welcome_vol_pct"
         private const val KEY_TIME_GREETING = "time_greeting"
         private const val KEY_STARTUP_INTRO = "startup_intro"
         private const val KEY_UI_SFX = "ui_sfx"

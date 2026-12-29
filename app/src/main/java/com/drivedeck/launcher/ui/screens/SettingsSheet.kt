@@ -344,6 +344,23 @@ private fun VoicePackTab(
             steps = 0,
             onValueChange = { v -> onUpdateSettings { it.copy(voiceVolume = v) } }
         )
+        Spacer(modifier = Modifier.height(6.dp))
+        ToggleRow(
+            title = "Screen ON Welcome at Fixed Stereo Volume",
+            subtitle = "Temporarily sets car stereo volume to ${settings.welcomeStereoVolumePercent}%, then restores your previous volume",
+            checked = settings.autoWelcomeStereoVolumeEnabled,
+            onCheckedChange = { enabled -> onUpdateSettings { it.copy(autoWelcomeStereoVolumeEnabled = enabled) } }
+        )
+        if (settings.autoWelcomeStereoVolumeEnabled) {
+            SliderRow(
+                label = "Welcome Stereo Volume Level",
+                valueText = "${settings.welcomeStereoVolumePercent}%",
+                value = settings.welcomeStereoVolumePercent.toFloat(),
+                range = 10f..100f,
+                steps = 0,
+                onValueChange = { v -> onUpdateSettings { it.copy(welcomeStereoVolumePercent = v.roundToInt()) } }
+            )
+        }
     }
 
     // Cinematic Startup Intro + Smart Event Voice Alerts + UI Click SFX

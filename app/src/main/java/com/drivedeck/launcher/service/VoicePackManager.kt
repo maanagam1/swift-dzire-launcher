@@ -25,6 +25,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToInt
 
 enum class TtsStatus(val label: String) {
     INITIALIZING("Preparing audio engine..."),
@@ -44,6 +45,8 @@ class VoicePackManager(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingSpeakRunnable: Runnable? = null
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var savedStereoMusicVolume: Int? = null
+    private var ttsIsWelcomeUtterance: Boolean = false
 
     private val _status = MutableStateFlow(TtsStatus.READY)
     val status: StateFlow<TtsStatus> = _status.asStateFlow()
@@ -74,15 +77,24 @@ class VoicePackManager(
                 override fun onDone(utteranceId: String?) {
                     _isSpeaking.value = false
                     abandonAudioFocus()
+                    restoreStereoVolumeIfNeeded()
+                    if (ttsIsWelcomeUtterance) {
+                        ttsIsWelcomeUtterance = false
+                        onWelcomeFinished?.invoke()
+                    }
                 }
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
                     _isSpeaking.value = false
                     abandonAudioFocus()
+                    restoreStereoVolumeIfNeeded()
+                    ttsIsWelcomeUtterance = false
                 }
                 override fun onError(utteranceId: String?, errorCode: Int) {
                     _isSpeaking.value = false
                     abandonAudioFocus()
+                    restoreStereoVolumeIfNeeded()
+                    ttsIsWelcomeUtterance = false
                 }
             })
             _status.value = TtsStatus.READY
@@ -220,6 +232,7 @@ class VoicePackManager(
     fun stopSpeaking() {
         pendingSpeakRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingSpeakRunnable = null
+        ttsIsWelcomeUtterance = false
         runCatching { tts?.stop() }
         runCatching {
             mediaPlayer?.stop()
@@ -228,6 +241,7 @@ class VoicePackManager(
         }
         _isSpeaking.value = false
         abandonAudioFocus()
+        restoreStereoVolumeIfNeeded()
     }
 
     private fun scheduleSpeak(
@@ -239,14 +253,14 @@ class VoicePackManager(
         pendingSpeakRunnable?.let { mainHandler.removeCallbacks(it) }
         val runnable = Runnable {
             when {
-                overrideText != null -> speakTts(resolveTemplate(overrideText), settings)
+                overrideText != null -> speakTts(resolveTemplate(overrideText), settings, isWelcome = false)
                 settings.voicePack.rawResName.isNotBlank() ->
                     playRawResource(resolveWelcomeRawName(settings), settings, isWelcome = isWelcome)
                 settings.voicePack == BuiltInVoicePack.CUSTOM_AUDIO && !settings.voiceCustomAudioUri.isNullOrBlank() ->
-                    playCustomAudio(settings.voiceCustomAudioUri, settings)
+                    playCustomAudio(settings.voiceCustomAudioUri, settings, isWelcome = isWelcome)
                 else -> {
                     val message = resolveTemplate(settings.voiceMessage)
-                    if (message.isNotBlank()) speakTts(message, settings)
+                    if (message.isNotBlank()) speakTts(message, settings, isWelcome = isWelcome)
                 }
             }
         }
@@ -263,13 +277,15 @@ class VoicePackManager(
         runCatching {
             mediaPlayer?.release()
             if (settings.voiceAudioDucking) requestAudioFocus()
+            applyWelcomeStereoVolumeIfNeeded(settings, isWelcome)
             val player = MediaPlayer.create(context, resId)
             if (player == null) {
                 _lastError.value = "Could not load audio: $resName"
                 abandonAudioFocus()
+                restoreStereoVolumeIfNeeded()
                 return
             }
-            val vol = settings.voiceVolume.coerceIn(0f, 1f)
+            val vol = if (isWelcome && settings.autoWelcomeStereoVolumeEnabled) 1.0f else settings.voiceVolume.coerceIn(0f, 1f)
             mediaPlayer = player.apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
@@ -281,6 +297,7 @@ class VoicePackManager(
                 setOnCompletionListener {
                     _isSpeaking.value = false
                     abandonAudioFocus()
+                    restoreStereoVolumeIfNeeded()
                     it.release()
                     mediaPlayer = null
                     if (isWelcome) onWelcomeFinished?.invoke()
@@ -288,6 +305,7 @@ class VoicePackManager(
                 setOnErrorListener { mp, _, _ ->
                     _isSpeaking.value = false
                     abandonAudioFocus()
+                    restoreStereoVolumeIfNeeded()
                     mp.release()
                     mediaPlayer = null
                     _lastError.value = "Playback error on $resName"
@@ -301,32 +319,39 @@ class VoicePackManager(
             _isSpeaking.value = false
             _lastError.value = it.message ?: "Unable to play audio"
             abandonAudioFocus()
+            restoreStereoVolumeIfNeeded()
         }
     }
 
-    private fun speakTts(text: String, settings: LauncherSettings) {
+    private fun speakTts(text: String, settings: LauncherSettings, isWelcome: Boolean = false) {
         val engine = tts ?: return
         applyVoiceSettings(settings)
         if (settings.voiceAudioDucking) requestAudioFocus()
+        applyWelcomeStereoVolumeIfNeeded(settings, isWelcome)
+        ttsIsWelcomeUtterance = isWelcome
         _isSpeaking.value = true
+        val ttsVol = if (isWelcome && settings.autoWelcomeStereoVolumeEnabled) 1.0f else settings.voiceVolume.coerceIn(0f, 1f)
         val params = android.os.Bundle().apply {
-            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, settings.voiceVolume.coerceIn(0f, 1f))
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, ttsVol)
         }
         val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, UUID.randomUUID().toString())
         if (result == TextToSpeech.ERROR) {
             _isSpeaking.value = false
+            ttsIsWelcomeUtterance = false
             _lastError.value = "Could not speak text. Check TTS settings."
             abandonAudioFocus()
+            restoreStereoVolumeIfNeeded()
         } else {
             _lastError.value = null
         }
     }
 
-    private fun playCustomAudio(uriString: String, settings: LauncherSettings) {
+    private fun playCustomAudio(uriString: String, settings: LauncherSettings, isWelcome: Boolean = false) {
         runCatching {
             mediaPlayer?.release()
             if (settings.voiceAudioDucking) requestAudioFocus()
-            val vol = settings.voiceVolume.coerceIn(0f, 1f)
+            applyWelcomeStereoVolumeIfNeeded(settings, isWelcome)
+            val vol = if (isWelcome && settings.autoWelcomeStereoVolumeEnabled) 1.0f else settings.voiceVolume.coerceIn(0f, 1f)
             mediaPlayer = MediaPlayer().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
@@ -344,12 +369,15 @@ class VoicePackManager(
                 setOnCompletionListener {
                     _isSpeaking.value = false
                     abandonAudioFocus()
+                    restoreStereoVolumeIfNeeded()
                     it.release()
                     mediaPlayer = null
+                    if (isWelcome) onWelcomeFinished?.invoke()
                 }
                 setOnErrorListener { mp, _, _ ->
                     _isSpeaking.value = false
                     abandonAudioFocus()
+                    restoreStereoVolumeIfNeeded()
                     mp.release()
                     mediaPlayer = null
                     _lastError.value = "Custom audio file failed to play"
@@ -365,6 +393,30 @@ class VoicePackManager(
             _isSpeaking.value = false
             _lastError.value = "Unable to open selected audio file"
             abandonAudioFocus()
+            restoreStereoVolumeIfNeeded()
+        }
+    }
+
+    private fun applyWelcomeStereoVolumeIfNeeded(settings: LauncherSettings, isWelcome: Boolean) {
+        if (!isWelcome || !settings.autoWelcomeStereoVolumeEnabled) return
+        runCatching {
+            val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            if (savedStereoMusicVolume == null) {
+                savedStereoMusicVolume = current
+            }
+            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val pct = settings.welcomeStereoVolumePercent.coerceIn(10, 100) / 100f
+            val target = (maxVol * pct).roundToInt().coerceIn(0, maxVol)
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        }
+    }
+
+    private fun restoreStereoVolumeIfNeeded() {
+        val saved = savedStereoMusicVolume ?: return
+        savedStereoMusicVolume = null
+        runCatching {
+            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, saved.coerceIn(0, maxVol), 0)
         }
     }
 
