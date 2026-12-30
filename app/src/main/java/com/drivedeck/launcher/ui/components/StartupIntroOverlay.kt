@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -50,6 +51,8 @@ import kotlin.math.sin
 @Composable
 fun StartupIntroOverlay(
     carBrand: String,
+    customHeroPhotoUri: String? = null,
+    customHeroPhotoUpdatedMs: Long = 0L,
     onFinished: () -> Unit
 ) {
     val colors = LocalDriveDeckColors.current
@@ -159,21 +162,34 @@ fun StartupIntroOverlay(
                     }
                 }
 
-                // Edited Family + Swift Dzire Portrait fading in smoothly
-                Image(
-                    painter = painterResource(id = R.drawable.swift_dzire_family_hero),
-                    contentDescription = carBrand,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .size(width = 210.dp, height = 256.dp)
-                        .graphicsLayer {
-                            alpha = carAlpha.value
-                            val s = 0.92f + 0.08f * carAlpha.value
-                            scaleX = s
-                            scaleY = s
-                        }
-                        .align(Alignment.BottomCenter)
-                )
+                // Edited Family + Swift Dzire Portrait (or user's custom photo!) fading in smoothly
+                val customHeroBitmap = remember(customHeroPhotoUri, customHeroPhotoUpdatedMs) {
+                    com.drivedeck.launcher.service.HeroPhotoProcessor.loadBitmap(customHeroPhotoUri)
+                }
+                val imgMod = Modifier
+                    .size(width = 210.dp, height = 256.dp)
+                    .graphicsLayer {
+                        alpha = carAlpha.value
+                        val s = 0.92f + 0.08f * carAlpha.value
+                        scaleX = s
+                        scaleY = s
+                    }
+                    .align(Alignment.BottomCenter)
+                if (customHeroBitmap != null) {
+                    Image(
+                        bitmap = customHeroBitmap.asImageBitmap(),
+                        contentDescription = carBrand,
+                        contentScale = ContentScale.Fit,
+                        modifier = imgMod
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = R.drawable.swift_dzire_family_hero),
+                        contentDescription = carBrand,
+                        contentScale = ContentScale.Fit,
+                        modifier = imgMod
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))

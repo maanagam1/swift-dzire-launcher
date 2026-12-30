@@ -158,6 +158,8 @@ fun HomeScreen(
     onPickCustomAudio: () -> Unit,
     onClearCustomAudio: () -> Unit,
     onPickCustomWallpaper: () -> Unit,
+    onPickHeroPhoto: () -> Unit,
+    onResetHeroPhoto: () -> Unit,
     onResetTrip: () -> Unit,
     onRequestLocation: () -> Unit,
     onOpenHomePicker: () -> Unit,
@@ -271,7 +273,7 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)
+                .padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
         Row(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -601,22 +603,6 @@ fun HomeScreen(
                 }
             }
         }
-
-        // Signature luxury footer credit
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 5.dp, bottom = 2.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "Made by ❤️ Maan Agam",
-                color = colors.accent.copy(alpha = 0.78f),
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.8.sp
-            )
-        }
         }
 
         // Only dim if user explicitly turned dimmer ON (default 0f = 100% full bright!)
@@ -678,6 +664,8 @@ fun HomeScreen(
                 onPickCustomAudio = onPickCustomAudio,
                 onClearCustomAudio = onClearCustomAudio,
                 onPickCustomWallpaper = onPickCustomWallpaper,
+                onPickHeroPhoto = onPickHeroPhoto,
+                onResetHeroPhoto = onResetHeroPhoto,
                 onResetTrip = onResetTrip,
                 onOpenHomePicker = onOpenHomePicker,
                 onRequestLocation = onRequestLocation,
@@ -712,6 +700,8 @@ fun HomeScreen(
         if (showStartupIntro) {
             StartupIntroOverlay(
                 carBrand = settings.carBrand,
+                customHeroPhotoUri = settings.customHeroPhotoUri,
+                customHeroPhotoUpdatedMs = settings.customHeroPhotoUpdatedMs,
                 onFinished = onIntroFinished
             )
         }

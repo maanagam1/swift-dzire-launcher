@@ -127,6 +127,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val customHeroPhotoPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            lifecycleScope.launch {
+                val res = com.drivedeck.launcher.service.HeroPhotoProcessor.importAndStyleHeroPhoto(this@MainActivity, uri)
+                res.onSuccess { outFile ->
+                    app.preferences.update {
+                        it.copy(
+                            customHeroPhotoUri = Uri.fromFile(outFile).toString(),
+                            customHeroPhotoUpdatedMs = System.currentTimeMillis()
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         app = application as DriveDeckApp
@@ -307,6 +326,17 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onPickCustomWallpaper = { runCatching { customWallpaperPickerLauncher.launch(arrayOf("image/*")) } },
+                    onPickHeroPhoto = {
+                        app.soundFxManager.playUiTick()
+                        runCatching { customHeroPhotoPickerLauncher.launch(arrayOf("image/*")) }
+                    },
+                    onResetHeroPhoto = {
+                        app.soundFxManager.playUiTick()
+                        com.drivedeck.launcher.service.HeroPhotoProcessor.deleteCustomHeroPhoto(this)
+                        app.preferences.update {
+                            it.copy(customHeroPhotoUri = null, customHeroPhotoUpdatedMs = System.currentTimeMillis())
+                        }
+                    },
                     onResetTrip = { app.soundFxManager.playUiTick(); app.preferences.resetTripStats() },
                     onRequestLocation = { requestLocationPermissions() },
                     onOpenHomePicker = { app.soundFxManager.playUiTick(); openHomeLauncherPicker() },

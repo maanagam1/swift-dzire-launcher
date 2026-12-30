@@ -171,6 +171,8 @@ data class LauncherSettings(
     val carColor: CarColorPreset = CarColorPreset.SILKY_SILVER,
     val wallpaperPreset: WallpaperPreset = WallpaperPreset.OBSIDIAN,
     val customWallpaperUri: String? = null,
+    val customHeroPhotoUri: String? = null,
+    val customHeroPhotoUpdatedMs: Long = 0L,
     val carBrand: String = "SWIFT DZIRE",
     val speedUnit: SpeedUnit = SpeedUnit.KMH,
     val overspeedThreshold: Int = 78,
@@ -408,6 +410,8 @@ class LauncherPreferences(context: Context) {
             carColor = enumOrDefault(prefs.getString(KEY_CAR_COLOR, null), CarColorPreset.SILKY_SILVER),
             wallpaperPreset = enumOrDefault(prefs.getString(KEY_WALLPAPER, null), WallpaperPreset.OBSIDIAN),
             customWallpaperUri = prefs.getString(KEY_CUSTOM_WALLPAPER_URI, null),
+            customHeroPhotoUri = prefs.getString(KEY_CUSTOM_HERO_PHOTO_URI, null),
+            customHeroPhotoUpdatedMs = prefs.getLong(KEY_CUSTOM_HERO_PHOTO_TS, 0L),
             carBrand = prefs.getString(KEY_CAR_BRAND, "SWIFT DZIRE") ?: "SWIFT DZIRE",
             speedUnit = enumOrDefault(prefs.getString(KEY_SPEED_UNIT, null), SpeedUnit.KMH),
             overspeedThreshold = if (!prefs.getBoolean(KEY_MIGRATED_V160_SPEED80, false)) {
@@ -496,6 +500,8 @@ class LauncherPreferences(context: Context) {
             .putString(KEY_CAR_COLOR, s.carColor.name)
             .putString(KEY_WALLPAPER, s.wallpaperPreset.name)
             .putString(KEY_CUSTOM_WALLPAPER_URI, s.customWallpaperUri)
+            .putString(KEY_CUSTOM_HERO_PHOTO_URI, s.customHeroPhotoUri)
+            .putLong(KEY_CUSTOM_HERO_PHOTO_TS, s.customHeroPhotoUpdatedMs)
             .putString(KEY_CAR_BRAND, s.carBrand)
             .putString(KEY_SPEED_UNIT, s.speedUnit.name)
             .putInt(KEY_OVERSPEED, s.overspeedThreshold)
@@ -629,6 +635,8 @@ class LauncherPreferences(context: Context) {
         private const val KEY_CAR_COLOR = "car_color"
         private const val KEY_WALLPAPER = "wallpaper"
         private const val KEY_CUSTOM_WALLPAPER_URI = "custom_wallpaper_uri"
+        private const val KEY_CUSTOM_HERO_PHOTO_URI = "custom_hero_photo_uri"
+        private const val KEY_CUSTOM_HERO_PHOTO_TS = "custom_hero_photo_ts"
         private const val KEY_CAR_BRAND = "car_brand"
         private const val KEY_SPEED_UNIT = "speed_unit"
         private const val KEY_OVERSPEED = "overspeed"

@@ -1,5 +1,6 @@
 package com.drivedeck.launcher.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,12 +32,18 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.drivedeck.launcher.R
+import com.drivedeck.launcher.service.HeroPhotoProcessor
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -115,6 +122,8 @@ fun SettingsOverlay(
     onPickCustomAudio: () -> Unit,
     onClearCustomAudio: () -> Unit,
     onPickCustomWallpaper: () -> Unit,
+    onPickHeroPhoto: () -> Unit,
+    onResetHeroPhoto: () -> Unit,
     onResetTrip: () -> Unit,
     onOpenHomePicker: () -> Unit,
     onRequestLocation: () -> Unit,
@@ -248,6 +257,8 @@ fun SettingsOverlay(
                         settings = settings,
                         onUpdateSettings = onUpdateSettings,
                         onPickCustomWallpaper = onPickCustomWallpaper,
+                        onPickHeroPhoto = onPickHeroPhoto,
+                        onResetHeroPhoto = onResetHeroPhoto,
                         onEditQuickTile = onEditQuickTile
                     )
 
@@ -741,14 +752,94 @@ private fun AppearanceTab(
     settings: LauncherSettings,
     onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
     onPickCustomWallpaper: () -> Unit,
+    onPickHeroPhoto: () -> Unit,
+    onResetHeroPhoto: () -> Unit,
     onEditQuickTile: (Int) -> Unit
 ) {
     val colors = LocalDriveDeckColors.current
 
     SectionHeader(
-        title = "Theme, Accent & Car Identity",
-        subtitle = "Obsidian Night luxury cockpit by default — customize anytime"
+        title = "Theme, Hero Photo & Car Identity",
+        subtitle = "Obsidian Night luxury cockpit — change your car/family photo anytime"
     )
+
+    // Dashboard Hero Photo Picker (car/family portrait inside 0-80 speed arc + startup intro!)
+    SettingsCard {
+        val customHeroPreview = remember(settings.customHeroPhotoUri, settings.customHeroPhotoUpdatedMs) {
+            HeroPhotoProcessor.loadBitmap(settings.customHeroPhotoUri)?.asImageBitmap()
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 72.dp, height = 86.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF1A1212))
+                    .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                    .clickable(onClick = onPickHeroPhoto),
+                contentAlignment = Alignment.Center
+            ) {
+                if (customHeroPreview != null) {
+                    Image(
+                        bitmap = customHeroPreview,
+                        contentDescription = "Hero photo preview",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().padding(3.dp)
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = R.drawable.swift_dzire_family_hero),
+                        contentDescription = "Default hero photo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().padding(3.dp)
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Dashboard Hero Photo",
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                Text(
+                    text = if (customHeroPreview != null) {
+                        "Custom photo active (auto-blended inside speed arc & intro)"
+                    } else {
+                        "Default family + Swift Dzire photo active. Tap below to pick any photo."
+                    },
+                    color = colors.textMuted,
+                    fontSize = 11.5.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onPickHeroPhoto,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.accent,
+                            contentColor = Color(0xFF171109)
+                        ),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Change Photo", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                    if (!settings.customHeroPhotoUri.isNullOrBlank()) {
+                        OutlinedButton(
+                            onClick = onResetHeroPhoto,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Reset Default", color = colors.textSecondary, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     SettingsCard {
         Text("Theme Mode", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)

@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -356,7 +357,10 @@ fun CarGaugeHeroCard(
                     }
                 }
 
-                // Edited Family + Swift Dzire Portrait nestled cleanly inside the 0-80 arc
+                // Edited Family + Swift Dzire Portrait (or user's custom photo!) nestled cleanly inside the 0-80 arc
+                val customHeroBitmap = remember(settings.customHeroPhotoUri, settings.customHeroPhotoUpdatedMs) {
+                    com.drivedeck.launcher.service.HeroPhotoProcessor.loadBitmap(settings.customHeroPhotoUri)?.asImageBitmap()
+                }
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth(0.68f)
@@ -364,19 +368,29 @@ fun CarGaugeHeroCard(
                     contentAlignment = Alignment.Center
                 ) {
                     val imgMaxH = maxHeight * 0.90f
-                    Image(
-                        painter = painterResource(id = R.drawable.swift_dzire_family_hero),
-                        contentDescription = settings.carBrand,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .height(imgMaxH)
-                            .fillMaxWidth()
-                            .graphicsLayer {
-                                val pulse = if (isMoving) 1.0f + (headlightPulse - 0.30f) * 0.05f else 1.0f
-                                scaleX = pulse
-                                scaleY = pulse
-                            }
-                    )
+                    val imgModifier = Modifier
+                        .height(imgMaxH)
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            val pulse = if (isMoving) 1.0f + (headlightPulse - 0.30f) * 0.05f else 1.0f
+                            scaleX = pulse
+                            scaleY = pulse
+                        }
+                    if (customHeroBitmap != null) {
+                        Image(
+                            bitmap = customHeroBitmap,
+                            contentDescription = settings.carBrand,
+                            contentScale = ContentScale.Fit,
+                            modifier = imgModifier
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(id = R.drawable.swift_dzire_family_hero),
+                            contentDescription = settings.carBrand,
+                            contentScale = ContentScale.Fit,
+                            modifier = imgModifier
+                        )
+                    }
                 }
 
                 Row(
