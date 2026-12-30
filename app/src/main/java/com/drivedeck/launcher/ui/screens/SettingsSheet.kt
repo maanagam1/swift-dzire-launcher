@@ -430,6 +430,8 @@ private fun VoicePackTab(
                     "\"Welcome to Ertiga, your dream car. Your car is powerful and elegant, so please drive carefully. Fasten your seat belt and enjoy your journey!\""
                 BuiltInVoicePack.AURA_VMS ->
                     "\"Welcome to Aura, your dream car. Your car is powerful and elegant, so please drive carefully. Fasten your seat belt and enjoy your journey!\""
+                BuiltInVoicePack.VICKY_VMS ->
+                    "\"Welcome to Vicky Yadav ji, your dream car. Your car is powerful and elegant, so please drive carefully. Fasten your seat belt and enjoy your journey!\""
                 else ->
                     "\"Welcome to Swift Dzire. Please fasten your seat belt and drive safely. Have a wonderful journey!\""
             },

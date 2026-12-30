@@ -91,6 +91,11 @@ enum class BuiltInVoicePack(val label: String, val subtitle: String, val rawResN
         "Same studio voice + OEM 3-note chime saying 'Welcome to Aura'",
         "welcome_aura_vms_classic"
     ),
+    VICKY_VMS(
+        "Vicky",
+        "Same studio voice + OEM 3-note chime saying 'Welcome to Vicky Yadav ji'",
+        "welcome_vicky_vms_classic"
+    ),
     EXECUTIVE(
         "Executive Male + SFX",
         "Warm luxury studio voice + ignition chime & seatbelt ping",
